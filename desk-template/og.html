@@ -1,0 +1,120 @@
+<!doctype html>
+<!-- Source of this desk's og.jpg, its 1200x630 share image, drawn in the desk's own brand (desk-data.js).
+     Open it at 1200x630, capture the page and save it as desks/og/<desk id>.jpg; build-desk.mjs copies it in. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<title>Share image</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1200px;height:630px;overflow:hidden;background:#fff}
+.og{position:relative;width:1200px;height:630px;overflow:hidden;font-family:var(--f);color:var(--ink)}
+.bar{position:absolute;left:0;right:0;top:0;height:92px;display:flex;align-items:center;gap:16px;padding:0 56px;background:var(--ink);color:#fff;z-index:2}
+.mark{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:var(--accent);color:var(--on);font-size:26px}
+.word{display:flex;align-items:baseline;gap:8px;font-size:28px;line-height:1}
+.word b{font-weight:700}
+.word small{font-size:28px;font-weight:400;opacity:.8}
+.ic svg{width:1em;height:1em;display:block}
+h1{font-weight:800;letter-spacing:-.03em;line-height:1}
+.facts{display:flex;flex-wrap:wrap;gap:12px}
+.facts span{display:inline-flex;align-items:center;gap:10px;padding:12px 18px;border-radius:999px;font-size:21px;font-weight:500;line-height:1}
+.facts .ic{font-size:22px}
+.net{display:inline-flex;align-items:center;gap:10px;font:500 18px/1 "JetBrains Mono",monospace;letter-spacing:.02em}
+.net svg{width:26px;height:26px}
+.photo{position:absolute;background:center/cover no-repeat}
+
+/* service: an airport sign over the terminal photo */
+.l-service .photo{inset:92px 0 0}
+.l-service .photo:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgb(0 0 0/.15) 20%,rgb(0 0 0/.78))}
+.l-service .mark{border-radius:6px}
+.l-service .word b,.l-service .word small{font-size:24px;letter-spacing:.14em;text-transform:uppercase}
+.l-service .word small{color:var(--accent);opacity:1}
+.l-service .body{position:absolute;left:56px;right:56px;bottom:52px;color:#fff;z-index:1}
+.l-service h1{font-size:128px;letter-spacing:-.015em;word-spacing:.06em;color:#fff;margin-bottom:28px}
+.l-service .facts span{background:var(--accent);color:var(--on);border-radius:6px}
+.l-service .net{position:absolute;right:0;bottom:12px;color:#fff}
+
+/* board: the airline's navy board beside its lead */
+.l-board{background:#f6f5f1}
+.l-board .bar .mark{background:#fff;color:var(--ink);border-radius:50%}
+.l-board .word b{font-style:italic;font-weight:800}
+.l-board .body{position:absolute;left:56px;top:150px;width:560px}
+.l-board h1{font-size:92px;font-style:italic;color:var(--ink);margin-bottom:30px}
+.l-board .facts span{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px rgb(11 37 69/.16)}
+.l-board .card{position:absolute;right:56px;top:136px;width:460px;bottom:56px;border-radius:24px;overflow:hidden;background:var(--ink);color:#fff}
+.l-board .card .photo{inset:0 0 140px}
+.l-board .card .held{position:absolute;left:32px;right:32px;bottom:34px;display:flex;align-items:baseline;gap:12px;font-size:22px}
+.l-board .card .held b{font-size:64px;font-weight:800;line-height:.8}
+.l-board .net{position:absolute;left:56px;bottom:56px;color:var(--ink)}
+
+/* help: the rail platform under a green wash */
+.l-help .photo{inset:0}
+.l-help .photo:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,color-mix(in srgb,var(--ink) 94%,transparent) 30%,color-mix(in srgb,var(--ink) 50%,transparent))}
+.l-help .bar{background:transparent;border-bottom:1px solid rgb(255 255 255/.18)}
+.l-help .mark{background:rgb(255 255 255/.16);color:#fff}
+.l-help .body{position:absolute;left:56px;top:150px;width:760px;color:#fff;z-index:1}
+.l-help h1{font-size:104px;color:#fff;margin-bottom:34px}
+.l-help .facts span{background:#fff;color:var(--ink)}
+.l-help .net{position:absolute;left:56px;bottom:48px;color:#fff;z-index:1}
+
+/* ticket: the coach operator's orange ground and a ticket stub */
+.l-ticket{background:var(--accent);color:#fff}
+.l-ticket .bar{background:var(--ink)}
+.l-ticket .mark{background:var(--accent);color:#fff}
+.l-ticket .body{position:absolute;left:0;right:0;top:146px;text-align:center}
+.l-ticket h1{font-size:104px;font-weight:700;color:#fff;letter-spacing:-.02em}
+.l-ticket .stub{position:absolute;left:150px;right:150px;bottom:56px;height:120px;display:flex;align-items:center;justify-content:space-between;padding:0 40px;border-radius:20px;background:#fff;color:var(--ink)}
+.l-ticket .stub:before,.l-ticket .stub:after{content:"";position:absolute;top:50%;width:32px;height:32px;margin-top:-16px;border-radius:50%;background:var(--accent)}
+.l-ticket .stub:before{left:-16px}.l-ticket .stub:after{right:-16px}
+.l-ticket .stub .facts span{padding:0;font-size:23px}
+.l-ticket .stub .rt{display:flex;align-items:baseline;gap:10px;padding-left:32px;border-left:2px dashed rgb(122 46 5/.3);font-size:22px}
+.l-ticket .stub .rt b{font-size:52px;font-weight:700;line-height:.8}
+.l-ticket .net{position:absolute;right:56px;top:34px;z-index:3;color:#fff}
+
+/* concierge: the hotel lobby beside a cream page and a serif line */
+.l-concierge{background:#f4f1ea}
+.l-concierge .bar .mark{background:#fff;color:var(--ink);border-radius:50%}
+.l-concierge .word b,.l-concierge .word small{font:500 32px/1 "Cormorant Garamond",serif}
+.l-concierge .photo{left:0;top:92px;bottom:0;width:480px}
+.l-concierge .body{position:absolute;left:544px;right:56px;top:140px}
+.l-concierge .kick{font:500 16px/1 var(--f);letter-spacing:.16em;text-transform:uppercase;color:#5b6b67;margin-bottom:22px}
+.l-concierge h1{font:400 86px/1.02 "Cormorant Garamond",serif;letter-spacing:-.01em;color:var(--ink);margin-bottom:30px}
+.l-concierge .facts span{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px rgb(18 64 60/.14)}
+.l-concierge .net{position:absolute;left:544px;bottom:48px;color:var(--ink)}
+</style>
+</head><body>
+<div class="og" id="og"></div>
+<script type="module">
+import { DESK } from "./desk-data.js";
+import { Icons } from "./shared/icons.js";
+import { Brand } from "./js/brand.js";
+
+const b = DESK.brand, layout = b.layout || "service";
+const css = document.createElement("link");
+css.rel = "stylesheet"; css.href = Brand.fontsHref(); document.head.append(css);
+const og = document.getElementById("og");
+og.className = `og l-${layout}`;
+og.style.cssText = `--ink:${b.ink};--accent:${b.accent};--on:${b.on};--f:"${Brand.family()}",system-ui,sans-serif`;
+
+// Each layout's own hero line, as on the desk's page (desk-template/layouts).
+const HEAD = { service: "Lost property", board: "Lost something with us?", help: "What did you leave behind?", ticket: "Left something on board?", concierge: "Left something during your stay?" };
+const ic = (n) => `<i class="ic">${Icons.svg(n)}</i>`;
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+// Short forms of the desk's own facts: its first place that isn't its own name, its hours, and what it holds now.
+const where = DESK.where.split(",").map((p) => p.trim()).find((p) => p !== DESK.name).replace(/^./, (c) => c.toUpperCase());
+const hours = /all day/i.test(DESK.hours) ? "Open all day, every day"
+  : DESK.hours.replace(/^Every day, /, "Daily ").replace(/^Monday to Saturday, /, "Mon–Sat ").replace(/(\d\d:\d\d) to (\d\d:\d\d)/, "$1–$2");
+const held = DESK.items.filter((i) => !i.movedTo).length;
+const photo = `<div class="photo" style="background-image:url(https://images.unsplash.com/${b.photo}?auto=format&fit=crop&w=1400&q=75)"></div>`;
+const bar = `<div class="bar"><span class="mark">${ic(DESK.icon)}</span><span class="word"><b>${esc(b.word)}</b>${b.sub ? `<small>${esc(b.sub)}</small>` : ""}</span></div>`;
+const facts = `<div class="facts"><span>${ic("map-pin")}${esc(where)}</span><span>${ic("time")}${esc(hours)}</span></div>`;
+const net = `<span class="net"><svg viewBox="0 0 100 100"><rect x="34" y="18" width="56" height="16" rx="8" fill="currentColor"/><rect x="10" y="42" width="56" height="16" rx="8" fill="#5B84FF"/><rect x="34" y="66" width="56" height="16" rx="8" fill="currentColor"/></svg>Ask it through your AI agent · Reclaim</span>`;
+const h1 = `<h1>${esc(HEAD[layout] || "Lost property")}</h1>`;
+
+og.innerHTML = {
+  service: `${bar}${photo}<div class="body">${h1}${facts}${net}</div>`,
+  board: `${bar}<div class="body">${h1}${facts}</div><div class="card">${photo}<p class="held"><b>${held}</b>items held on board</p></div>${net}`,
+  help: `${photo}${bar}<div class="body">${h1}${facts}</div>${net}`,
+  ticket: `${bar}${net}<div class="body">${h1}</div><div class="stub">${facts}<p class="rt"><b>${held}</b>items held</p></div>`,
+  concierge: `${bar}${photo}<div class="body"><p class="kick">${esc(DESK.unit)}</p>${h1}${facts}</div>${net}`,
+}[layout];
+</script>
+</body></html>

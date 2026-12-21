@@ -1,0 +1,8 @@
+Reclaim desk kit
+Copyright 2026 Ajayi Feyikemi Mabel
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+skill/ (the agent runtime, build_network.mjs, check_partner.mjs and the bridge and network
+templates) comes unchanged from https://github.com/cognizant-ai-labs/agentic-web, also under
+the Apache License, Version 2.0.

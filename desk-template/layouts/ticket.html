@@ -1,0 +1,19 @@
+<!-- The desk page's public half, "ticket" layout: build-desk.mjs puts the nav in the header and the rest above the staff desk. -->
+<!-- nav -->
+<nav aria-label="Sections"><a href="#help">Getting it back</a><a href="#staff">Staff</a></nav>
+<!-- public -->
+      <section class="t-hero" aria-labelledby="hero-title">
+        <p class="kicker">__DESK_UNIT__</p>
+        <h1 id="hero-title">Left something on board?</h1>
+        <p class="lead">Tell Reclaim what it is and which route. Our desk checks its log and gets back to you.</p>
+        <a class="btn btn-primary" id="find-link" href="__TRAVELLER_URL__"><span>Find my item</span></a>
+      </section>
+      <section class="ticket" aria-label="Visit the desk">
+        <div class="ticket-stub"><p class="open" id="open-now"></p><p class="board-held"><b id="held-now">0</b><span>items held now</span></p></div>
+        <dl class="facts" id="desk-facts"></dl>
+      </section>
+      <section class="t-band" id="help" aria-labelledby="help-title"><h2 id="help-title">Getting it back</h2><ol class="steps" id="steps"></ol></section>
+      <section class="t-two" aria-label="Proof and privacy">
+        <div><h2>What we'll ask</h2><ul class="ticks" id="proof-asks"></ul></div>
+        <div><h2>Your privacy</h2><ul class="privacy" id="privacy"></ul></div>
+      </section>

@@ -1,0 +1,25 @@
+<!-- The desk page's public half, "board" layout: build-desk.mjs puts the nav in the header and the rest above the staff desk. -->
+<!-- nav -->
+<nav aria-label="Sections"><a href="#help">Getting it back</a><a href="#staff">Staff</a></nav>
+<!-- public -->
+      <section class="b-hero" aria-labelledby="hero-title">
+        <div class="b-intro">
+          <p class="kicker">__DESK_UNIT__</p>
+          <h1 id="hero-title">Lost something with us?</h1>
+          <p class="lead">Tell Reclaim what it is and where. Our desk checks its log and gets back to you.</p>
+          <a class="btn btn-primary" id="find-link" href="__TRAVELLER_URL__"><span>Find my item</span></a>
+        </div>
+        <aside class="board" aria-label="The desk now">
+          <div class="board-top"><p class="open" id="open-now"></p><p class="board-held"><b id="held-now">0</b><span>items held</span></p></div>
+          <dl class="facts" id="desk-facts"></dl>
+        </aside>
+      </section>
+      <section class="b-band" aria-labelledby="recent-title">
+        <div class="b-head"><h2 id="recent-title">Handed in lately</h2><p class="muted">Photos stay blurred until the owner proves it.</p></div>
+        <ul class="recent" id="recent"></ul>
+      </section>
+      <section class="b-band" id="help" aria-labelledby="help-title"><h2 id="help-title">Getting it back</h2><ol class="steps" id="steps"></ol></section>
+      <section class="b-band b-two" aria-label="Proof and privacy">
+        <div><h2>What we'll ask</h2><ul class="ticks" id="proof-asks"></ul></div>
+        <div><h2>Your privacy</h2><ul class="privacy" id="privacy"></ul></div>
+      </section>
