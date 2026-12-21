@@ -191,13 +191,28 @@ export class DeskStore {
   }
 
   verify(ref, answers) {
-    const result = LostFoundCore.verify(this.item(ref), answers, this.triesUsed(ref), DESK.opensItems);
-    if (!result.verified) result.visit = this.visit();
-    if (result.ok && !result.verified && !result.tooFew && !result.tooLong) {
+    const item = this.item(ref);
+    // A desk whose shared log holds the scrambled answers publishes none of them: the log checks
+    // the proof and counts the tries, where no visitor can reset them or guess offline.
+    if (item && !item.proofHash && STORE.url) return this.verifyShared(ref, answers);
+    const result = LostFoundCore.verify(item, answers, this.triesUsed(ref), DESK.opensItems);
+    if (result.ok && !result.verified && !result.tooFew && !result.tooLong && !result.noCheck) {
       const tries = this.read("tries", {});
       tries[ref] = (tries[ref] || 0) + 1;
       this.write("tries", tries);
     }
+    return this.verdict(result);
+  }
+
+  async verifyShared(ref, answers) {
+    const { body } = await DeskStore.call("", { method: "POST", body: JSON.stringify({ op: "verify", ref, answers }) })
+      .catch(() => ({ body: { ok: false, reason: "The desk's shared log can't be reached, so the answers weren't checked and no try was used. Try again." } }));
+    return this.verdict(body);
+  }
+
+  /** What the owner does next: collect in person when the answers fell short, book a return when they fit. */
+  verdict(result) {
+    if (!result.verified) result.visit = this.visit();
     if (result.verified) {
       result.next = "Call book_return with the same ref and answers to choose pickup or post in this desk's own window.";
     }
@@ -295,12 +310,14 @@ export class DeskStore {
    *
    * :return: A reason, or "".
    */
-  returnProblem(args) {
+  async returnProblem(args) {
     const item = this.item(args.ref);
     if (!item) return "This desk has no item with that reference.";
     if (item.status !== "held") return "This item has already been returned to its owner.";
-    const verdict = LostFoundCore.verify(item, args.answers, this.triesUsed(args.ref), DESK.opensItems);
-    if (!verdict.ok) return verdict.reason;
+    const verdict = item.proofHash || !STORE.url
+      ? LostFoundCore.verify(item, args.answers, this.triesUsed(args.ref), DESK.opensItems)
+      : await this.verifyShared(args.ref, args.answers);
+    if (!verdict.ok || verdict.noCheck) return verdict.reason;
     if (!verdict.verified) return "The proof answers do not match this item, so nothing can be booked.";
     return "";
   }

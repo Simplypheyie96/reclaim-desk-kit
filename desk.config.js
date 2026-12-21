@@ -46,7 +46,7 @@ export const DESK = {
   areas: ["Ticket hall", "Pier 1 waiting room", "Pier 2 waiting room", "Car deck", "Cafe"],
 
   // Items you already hold. Leave this empty to start, then log items from the Staff desk on your site.
-  // Keep this file off your web host: setup.mjs publishes only scrambled answers (site/desk-data.js).
+  // Keep this file off your web host. setup.mjs publishes no proof answers: your shared log keeps them.
   // The shape of one entry, for trying the kit out with made-up data only:
   //   { ref: "LFT-9001", category: "bag", colour: "black", brand: "", daysAgo: 1, area: "Ticket hall",
   //     keywords: ["backpack"], description: "Black backpack.",

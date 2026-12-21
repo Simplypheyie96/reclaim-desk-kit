@@ -27,7 +27,7 @@ export class ReturnWindow {
   static async start(args, context) {
     await DeskStore.load();
     const store = new DeskStore();
-    const problem = store.returnProblem(args);
+    const problem = await store.returnProblem(args);
     if (problem) return { ok: false, reason: problem };
     const state = { store, request: args, caller: ReturnWindow.hostOf(context?.callerOrigin), done: false };
     return new Promise((resolve) => ReturnWindow.show(state, resolve));
@@ -213,7 +213,7 @@ export class ReturnWindow {
     }
     // Check the proof once more: another tab, or another visitor, may have booked this item meanwhile.
     await DeskStore.load();
-    const problem = state.store.returnProblem(state.request);
+    const problem = await state.store.returnProblem(state.request);
     if (problem) {
       ReturnWindow.finish(state, "Not booked", problem, { ok: false, reason: problem });
       return;

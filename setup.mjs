@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Builds your desk's site from desk.config.js into ./site, ready to host.
 //   node setup.mjs https://lost-property.example.org
-// Needs Node 22 or newer. Nothing is installed and nothing leaves your computer.
+// Needs Node 22 or newer. Nothing is installed. Nothing leaves your computer, except that a desk on
+// Reclaim's shared log (--store) sends it the scrambled proof answers, which the site never publishes.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -24,7 +25,9 @@ const reclaim = flag >= 0 ? args.splice(flag, 2)[1] : RECLAIM_ORIGIN;
 // The shared log Reclaim gives your desk when it joins: --store <address> --desk <your desk id>.
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : ""; };
 const store = { url: opt("--store").replace(/\/+$/, ""), desk: opt("--desk") };
+const staffKey = opt("--key");
 if (Boolean(store.url) !== Boolean(store.desk)) fail("Give both --store and --desk, as Reclaim sent them, or neither.");
+if (store.url && !staffKey) fail("Give your staff key too (--key), so the shared log takes your desk's proof answers.");
 const given = args[0];
 if (!given) fail("Say where the site will be hosted, for example:\n  node setup.mjs https://lost-property.example.org");
 
@@ -57,13 +60,24 @@ const network = `${slug}_lost_property`;
 const front = `${slug}_desk`;
 
 const outDir = join(HERE, "site");
-const { notes, networkUrl } = await buildDesk({
+const { notes, networkUrl, proofs } = await buildDesk({
   configPath: join(HERE, "desk.config.js"), siteOrigin: url.origin, travellerOrigins: [reclaim.replace(/\/+$/, "")],
   network, front, outDir, templateDir: join(HERE, "desk-template"), sharedDir: join(HERE, "shared"), skillDir: join(HERE, "skill"), tests: false,
-  store,
+  store, hideProofs: true,
   partners: (Array.isArray(NETWORK_DESKS) ? NETWORK_DESKS : []).filter((d) => d.name !== DESK.name),
 });
 if (process.exitCode) fail(`The network did not build:\n  ${notes.join("\n  ")}`);
+
+// The site publishes no proof answers, not even scrambled (a short answer can be guessed from its
+// scramble). The shared log keeps them and checks every owner's answers, three tries each.
+if (store.url) {
+  const res = await fetch(`${store.url}/desks/${encodeURIComponent(store.desk)}`, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: url.origin, Authorization: `Bearer ${staffKey}` },
+    body: JSON.stringify({ op: "proofs", proofs }),
+  }).catch(() => null);
+  const out = await res?.json().catch(() => null);
+  if (!res?.ok || !out?.ok) fail(`The shared log didn't take your desk's proof answers${out?.reason ? `: ${out.reason}` : res ? ` (${res.status}).` : ": it couldn't be reached."}\nNothing changed there. Check the address, desk id and staff key Reclaim sent you, then run this again.`);
+}
 
 // The runtime asks for these headers so other sites' agents can read your network and run in a sandbox.
 const cors = ["/agent-manifest.json", `/${network}.network.json`, `/${network}`, "/links.json", "/agent-mcp.json", "/.well-known/nsdeploy.json", "/.well-known/nsdeploy-agent.json"];
@@ -84,9 +98,13 @@ Next:
   3. Check it, once the site is live:
        node skill/scripts/check_partner.mjs ${networkUrl} --origin ${reclaim}
 ${store.url ? `  4. Staff sign in on your site's Staff desk with the staff key Reclaim sent you. What they log is
-     kept in the shared log, where every traveller's agent finds it.` : `  4. Ask to join with the join form (README.md, step 4), giving this network URL:
+     kept in the shared log, where every traveller's agent finds it. Your items' proof answers were sent
+     to the shared log, which checks every owner's answers; run this again whenever you change items.` : `  4. Ask to join with the join form (README.md, step 4), giving this network URL:
        ${networkUrl}
      and your origin, ${url.origin}. Reclaim sends back your desk id, the shared log's address and your
      staff key. Then build again and upload site/ again:
-       node setup.mjs ${url.origin} --store <address> --desk <id>`}
+       node setup.mjs ${url.origin} --store <address> --desk <id> --key <staff key>
+
+Until then, owners claim items at your desk with photo ID: the site publishes no proof answers, so
+only the shared log can check them online.`}
 `);

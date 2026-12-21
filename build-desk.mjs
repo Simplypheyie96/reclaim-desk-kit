@@ -143,7 +143,7 @@ export function buildNetwork(dir, network, skillDir) {
  *                    With url and origin, this desk's agent may ask that desk's agent whether a handed-on item arrived.
  *   tests            keep the test files in the site (the demo desks do; a real desk does not)
  */
-export async function buildDesk({ configPath, siteOrigin, travellerOrigins, network, front, outDir, templateDir, sharedDir, skillDir, aiProxy = "", partners = [], store = { url: "", desk: "" }, tests = true }) {
+export async function buildDesk({ configPath, siteOrigin, travellerOrigins, network, front, outDir, templateDir, sharedDir, skillDir, aiProxy = "", partners = [], store = { url: "", desk: "" }, tests = true, hideProofs = false }) {
   const { DESK } = await import(pathToFileURL(configPath).href);
   const { ICON_PATHS } = await import(pathToFileURL(join(sharedDir, "icons.js")).href);
   const { PARTNER_RULES, CRUSE_RULES, grounding } = loadRules(skillDir);
@@ -151,8 +151,12 @@ export async function buildDesk({ configPath, siteOrigin, travellerOrigins, netw
   // desk-data.js is public. Each item's private proof answers and brand are written only as
   // salted hashes of their words (LostFoundCore.hashProof); the plain config never leaves the build.
   const { LostFoundCore } = await import(pathToFileURL(join(sharedDir, "lf-core.js")).href);
-  const items = DESK.items.map(({ proof, brand, ...item }) => ({ ...item, proofHash: LostFoundCore.hashProof({ inside: proof?.inside, marks: proof?.marks, brand }, randomBytes(16).toString("hex")) }));
-  writeFileSync(join(outDir, "desk-data.js"), `// Built by build-desk.mjs. The answers that prove an item is yours are stored only as scrambled words (proofHash).
+  const scrambled = DESK.items.map(({ proof, brand, ...item }) => ({ ...item, proofHash: LostFoundCore.hashProof({ inside: proof?.inside, marks: proof?.marks, brand }, randomBytes(16).toString("hex")) }));
+  // With hideProofs (a desk whose shared log checks proof), even the scrambles stay private: a short
+  // answer can be guessed from its scramble offline, so only the shared log holds them (returned as proofs).
+  const proofs = Object.fromEntries(scrambled.map((i) => [i.ref, i.proofHash]));
+  const items = hideProofs ? scrambled.map(({ proofHash, ...item }) => ({ ...item, hasBrand: proofHash.brand.length > 0 })) : scrambled;
+  writeFileSync(join(outDir, "desk-data.js"), `// Built by build-desk.mjs. ${hideProofs ? "The answers that prove an item is yours are not here: the desk's shared log holds them and checks them." : "The answers that prove an item is yours are stored only as scrambled words (proofHash)."}
 export const DESK = ${JSON.stringify({ ...DESK, items }, null, 2)};
 // The traveller site, the only caller allowed to check proofs and book returns here.
 export const TRAVELLER_ORIGINS = ${JSON.stringify(travellerOrigins)};
@@ -248,5 +252,5 @@ How to work:
     theme: DESK.brand?.ink || "#111111",
   }), null, 2)}\n`);
   writeFileSync(join(outDir, "links.json"), `${JSON.stringify({ version: 1, networks: { [network]: {} } }, null, 2)}\n`);
-  return { notes: buildNetwork(outDir, network, skillDir), networkUrl: `${siteOrigin.replace(/\/+$/, "")}/${network}` };
+  return { notes: buildNetwork(outDir, network, skillDir), networkUrl: `${siteOrigin.replace(/\/+$/, "")}/${network}`, proofs };
 }

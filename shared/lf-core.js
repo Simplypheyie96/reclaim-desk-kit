@@ -113,7 +113,7 @@ export class LostFoundCore {
 
   /** True when the desk holds a brand for the item (scrambled or plain). */
   static hasBrand(item) {
-    return item.proofHash ? item.proofHash.brand.length > 0 : Boolean(item.brand);
+    return item.proofHash ? item.proofHash.brand.length > 0 : item.hasBrand ?? Boolean(item.brand);
   }
 
   /** The words of an answer that could name something: no articles, links or filler. */
@@ -225,7 +225,8 @@ export class LostFoundCore {
     } else if (colour) {
       score -= 15;
     }
-    const brand = LostFoundCore.words(query.brand).join(" ");
+    // A desk that keeps its scrambles private can't score a brand here; that only the owner's proof checks.
+    const brand = item.proofHash || item.brand ? LostFoundCore.words(query.brand).join(" ") : "";
     const sameBrand = item.proofHash
       ? LostFoundCore.hashWords(item.proofHash.salt, query.brand).join(" ") === (item.proofHash.brand[0] || []).join(" ")
       : brand === LostFoundCore.words(item.brand).join(" ");
@@ -361,6 +362,10 @@ export class LostFoundCore {
     if (item.status !== "held") return { ok: false, reason: "This item has already been returned to its owner." };
     if (triesUsed >= MAX_TRIES) {
       return { ok: false, reason: "Too many wrong answers for this item. Visit the desk with photo ID to claim it." };
+    }
+    // A desk that publishes no proof facts and has no shared log to check them can't decide online.
+    if (!item.proofHash && !item.proof) {
+      return { ok: true, verified: false, noCheck: true, triesLeft: MAX_TRIES - triesUsed, reason: "This desk can't check answers online yet, so claim the item at the desk with photo ID. No try was used." };
     }
     const asked = LostFoundCore.questions(item, opensItems);
     const given = asked

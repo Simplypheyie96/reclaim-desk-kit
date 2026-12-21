@@ -14,7 +14,7 @@ With any site, when asked: your desk's name, place and hours, and for each possi
 
 With Reclaim only (its address is fixed in `setup.mjs`): checking an owner's answers, and booking a return.
 
-Proof facts, such as what was inside an item or a mark on it, are never sent out. The owner's answers are compared at your desk and only "yes" or "no, tries left" comes back.
+Proof facts, such as what was inside an item or a mark on it, never appear on your site, not even scrambled. The shared log keeps them and compares the owner's answers, and only "yes" or "no, tries left" comes back.
 
 ## The 5 steps
 
@@ -24,15 +24,16 @@ You need Node 22 or newer on one computer. Nothing is installed.
 2. Run `node setup.mjs https://your-desk.example` with the address where the site will live. It builds a `site/` folder and prints what to do next.
 3. Upload the contents of `site/` to any static HTTPS host (Netlify, Cloudflare Pages, GitHub Pages, your own server). The site must sit at the top of its own address, not in a folder.
 4. Ask to join with the [join form](https://reclaim-ex7.pages.dev/join#ask): your network URL, which `setup.mjs` prints (for example `https://your-desk.example/lakeside_ferry_terminal_lost_property`), and your origin. Joining isn't automatic yet: Reclaim adds your desk by hand.
-5. Reclaim sends you three things: your desk id, the shared log's address and your staff key (privately, by email). Build again with the first two, then upload `site/` again:
-   `node setup.mjs https://your-desk.example --store <address> --desk <id>`
+5. Reclaim sends you three things: your desk id, the shared log's address and your staff key (privately, by email). Build again with all three, then upload `site/` again:
+   `node setup.mjs https://your-desk.example --store <address> --desk <id> --key <staff key>`
+   This also sends your items' proof answers, scrambled, to the shared log. Run it again whenever you change the items in `desk.config.js`.
 
 ## The shared log and your staff key
 
 Your site is static, so on its own it has nowhere to keep what staff log during the day. The shared log keeps it for you.
 
-- **With the shared log**, what staff log or hand on, and the returns owners book, are kept there, and every traveller's agent sees them at once.
-- **Without it**, items logged at the Staff desk stay in the browser that logged them. Travellers' agents run in their own browsers, so they find only the items listed in `desk.config.js` (with `movedTo` for one handed on).
+- **With the shared log**, what staff log or hand on, and the returns owners book, are kept there, and every traveller's agent sees them at once. It also checks every owner's answers: three tries per person for each item, and ten a day from everyone for an item staff log, then the owner claims it at your desk.
+- **Without it**, items logged at the Staff desk stay in the browser that logged them. Travellers' agents run in their own browsers, so they find only the items listed in `desk.config.js` (with `movedTo` for one handed on). No one can prove an item online, so owners claim items at your desk with photo ID.
 - **The staff key** signs staff in on your site's Staff desk. It lets them log items, hand them on and see booked returns with owners' names. Without the key, the Staff desk shows only how many items the desk holds; the list and the log form open once staff sign in. Anyone can also try it as labelled demo staff: what they log is sample data, removed after a day. Keep the key like a password; ask Reclaim for a new one if it leaks.
 
 ## Hosting without `_headers`
@@ -49,8 +50,8 @@ Passed an item on to another desk on the network, such as the airport where a fl
 
 ## Read before going live
 
-- Keep `desk.config.js` off your web host. `setup.mjs` publishes only scrambled answers, in `site/desk-data.js`.
-- A static site can't keep real secrets: a short answer can still be guessed from its scramble. A live desk should run the owner check on its own server: replace `desk-template/js/desk-store.js` with code that reads your own system.
+- Keep `desk.config.js` off your web host. `setup.mjs` publishes no proof answers: a short answer could be guessed from its scramble, so only the shared log holds them.
+- Keep the staff key out of shared scripts and files: `setup.mjs` needs it only to send your proof answers.
 
 ## How to test
 
