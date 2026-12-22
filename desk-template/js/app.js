@@ -2,11 +2,13 @@
 // the desk asks, how it keeps things private) and a staff half (what it holds, logging a
 // found item, returns booked), plus the "Ask the desk" assistant panel.
 // site-actions.js and site.js import this module by the same URL, so they share App.page.
-import { DESK, PARTNERS, STORE } from "../desk-data.js";
-import { CATEGORIES, COLOURS } from "../shared/lf-core.js";
+import { DESK, PARTNERS, STORE, TRAVELLER_ORIGINS } from "../desk-data.js";
+import { CATEGORIES, COLOURS, LostFoundCore } from "../shared/lf-core.js";
 import { Icons } from "../shared/icons.js";
 import { Brand } from "./brand.js";
 import { DeskStore } from "./desk-store.js";
+import { PhotoReader } from "./photo-reader.js";
+import { OnDeviceRouter } from "../shared/ondevice-router.js";
 
 export class DeskPage {
   static STEPS = [
@@ -41,8 +43,17 @@ export class DeskPage {
     this.fillSelect("#log-category", Object.entries(CATEGORIES).map(([k, v]) => [k, v.label]), "Choose");
     this.fillSelect("#log-colour", Object.keys(COLOURS).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), "Choose");
     this.fillSelect("#log-area", DESK.areas.map((a) => [a, a]), "Choose");
+    // Staff see the question the owner will be asked, so what they write answers it.
+    const inside = this.$("#log-inside"), usual = inside.placeholder;
+    this.$("#log-category").addEventListener("change", (event) => {
+      const kind = CATEGORIES[event.target.value];
+      inside.placeholder = kind && (!kind.sealed || DESK.opensItems) ? kind.inside : usual;
+    });
+    this.$("#log-form").addEventListener("reset", () => { inside.placeholder = usual; this.$("#log-photo").hidden = true; this.clearPhoto(); });
+    for (const id of ["#log-category", "#log-colour"]) this.$(id).addEventListener("change", () => this.samplePhoto());
     this.$("#log-submit").innerHTML = `${Icons.svg("add")}<span>Add to the log</span>`;
     this.$("#log-form").addEventListener("submit", (event) => this.submitLog(event));
+    this.startPhoto();
     this.startAssistantPanel();
     this.startViews();
     // Returns booked in the desk's own window (another tab) show up here at once.
@@ -64,6 +75,7 @@ export class DeskPage {
       this.$("#staff-grid").hidden = Boolean(STORE.url) && !staff;
       on.hidden = !(staff || DeskStore.trouble);
       on.dataset.demo = String(demo);
+      this.$("#staff-demo").hidden = Boolean(DeskStore.shared?.noDemo);
       this.$("#staff-out").hidden = !staff;
       this.$("#staff-on-text").textContent = DeskStore.trouble
         || (demo ? "Demo staff, sample data. What you log shows up in Reclaim searches and is removed after a day." : "Signed in as staff. Changes save to the desk's shared log.");
@@ -80,7 +92,7 @@ export class DeskPage {
       show();
     });
     this.$("#staff-demo").addEventListener("click", async () => { if (await DeskStore.signIn("demo")) { show(); this.$("#log-category").focus(); } });
-    this.$("#staff-out").addEventListener("click", async () => { DeskStore.setStaffKey(""); await DeskStore.load(); show(); });
+    this.$("#staff-out").addEventListener("click", async () => { DeskStore.setStaffKey(""); this.$("#log-next").replaceChildren(); await DeskStore.load(); show(); });
     await DeskStore.load();
     show();
   }
@@ -146,7 +158,7 @@ export class DeskPage {
     const close = this.$("#assistant-close");
     this.$("#launch-icon").innerHTML = Icons.svg("chat-3");
     close.innerHTML = Icons.svg("close");
-    const show = (open) => {
+    const show = this.showAssistant = (open) => {
       panel.hidden = !open;
       opener.hidden = open;
       opener.setAttribute("aria-expanded", String(open));
@@ -180,6 +192,7 @@ export class DeskPage {
     const moved = items.filter((i) => i.status === "moved").length, returned = items.filter((i) => i.status === "returned").length;
     this.$("#field-count").textContent = [`${held.length} held`, moved && `${moved} handed on`, `${returned} returned`].filter(Boolean).join(" · ");
     this.renderHeld(held);
+    this.offerSamples();
     this.renderReturns();
     if (["board", "ticket"].includes(DESK.brand.layout)) this.$("#held-now").textContent = String(held.length);
     this.renderRecent(held);
@@ -191,9 +204,9 @@ export class DeskPage {
     const list = this.$("#recent");
     list.replaceChildren();
     const ago = (n) => (n === 0 ? "Today" : n === 1 ? "Yesterday" : `${n} days ago`);
-    for (const item of held.filter((i) => i.photo).sort((a, b) => a.daysAgo - b.daysAgo).slice(0, 5)) {
+    for (const item of held.filter((i) => i.thumb).sort((a, b) => a.daysAgo - b.daysAgo).slice(0, 5)) {
       const li = this.el("li");
-      li.innerHTML = `<span class="ph"><img alt="" loading="lazy" src="https://images.unsplash.com/${item.photo}?auto=format&fit=crop&w=360&q=60"></span>`;
+      li.innerHTML = `<span class="ph"><img alt="" loading="lazy" src="${item.thumb}"></span>`;
       const text = this.el("span");
       text.append(this.el("b", "", CATEGORIES[item.category].label), this.el("small", "", `${ago(item.daysAgo)} · ${item.area}`));
       li.append(text);
@@ -209,19 +222,20 @@ export class DeskPage {
     const show = () => {
       const staff = globalThis.location?.hash === "#staff";
       this.doc.body.dataset.view = staff ? "staff" : "find";
-      staffTab.setAttribute("aria-selected", String(staff));
-      findTab.setAttribute("aria-selected", String(!staff));
+      const mark = (tab, on) => (on ? tab.setAttribute("aria-current", "true") : tab.removeAttribute("aria-current"));
+      mark(staffTab, staff);
+      mark(findTab, !staff);
     };
     globalThis.addEventListener?.("hashchange", () => { show(); globalThis.scrollTo?.(0, 0); });
     show();
   }
 
-  /** An empty list: an icon in a circle, a title, one sentence and, when there is one, the next action. */
-  emptyState(iconName, title, text, action) {
+  /** An empty list: the desk agent's robot in this desk's colour (styles.css .empty-bot), a title, one sentence and, when there is one, the next action. */
+  emptyState(title, text, action) {
     const box = this.el("div", "empty");
-    const ring = this.el("span", "empty-ic");
-    ring.innerHTML = Icons.svg(iconName);
-    box.append(ring, this.el("p", "empty-title", title), this.el("p", "empty-text", text));
+    const bot = this.el("span", "empty-bot");
+    bot.setAttribute("aria-hidden", "true");
+    box.append(bot, this.el("p", "empty-title", title), this.el("p", "empty-text", text));
     if (action) {
       const b = this.el("button", "btn btn-secondary empty-act", action[0]);
       b.type = "button";
@@ -236,24 +250,42 @@ export class DeskPage {
     const box = this.$("#stage");
     box.replaceChildren();
     if (!held.length) {
-      box.append(this.emptyState("archive-drawer", "Nothing held right now", "Items you log show up here, newest first.", ["Log a found item", () => this.$("#log-category").focus()]));
+      box.append(this.emptyState("Nothing held right now", "Items you log show up here, newest first.", ["Log a found item", () => this.$("#log-category").focus()]));
       return;
     }
     const list = this.el("ul", "cards");
-    for (const item of held) {
+    const newest = held.map((item, i) => ({ item, i })).sort((a, b) => b.item.foundOn.localeCompare(a.item.foundOn) || b.i - a.i).map((x) => x.item);
+    for (const item of newest) {
       const li = this.el("li");
+      li.dataset.ref = item.ref;
       const button = this.el("button", "card");
       button.type = "button";
       button.setAttribute("aria-pressed", String(item.ref === this.selected));
       button.innerHTML = `<span class="card-icon">${Icons.svg(CATEGORIES[item.category].icon)}</span>`;
       const body = this.el("span", "card-body");
-      body.append(this.el("b", "", item.description), this.el("small", "", `${item.area} · ${item.foundOn}`));
+      body.append(this.el("b", "", LostFoundCore.title(item)), this.el("small", "", `${item.area} · ${item.foundOn}`));
       button.append(body, this.el("span", "card-ref", item.ref));
       button.addEventListener("click", () => this.select(item.ref));
       li.append(button);
       list.append(li);
     }
     box.append(list);
+    this.arrive(list);
+  }
+
+  /** The item just logged comes in at the top: the rows under it make room and it holds the desk's colour a moment.
+   *  The list is redrawn while this plays (the shared log answers), so it carries on from where it was. */
+  arrive(list) {
+    const at = this.fresh ? performance.now() - this.fresh.at : Infinity;
+    const li = at < 1500 && [...list.children].find((x) => x.dataset.ref === this.fresh.ref);
+    if (!li?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ease = "cubic-bezier(.22, 1, .36, 1)", room = li.offsetHeight + 8;
+    const plays = [
+      li.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: ease }),
+      li.firstChild.animate([{ backgroundColor: "color-mix(in srgb, var(--b-accent) 24%, var(--card))" }, { backgroundColor: "color-mix(in srgb, var(--b-accent) 24%, var(--card))", offset: 0.6 }, {}], { duration: 1500 }),
+    ];
+    for (let x = li.nextElementSibling; x; x = x.nextElementSibling) plays.push(x.animate([{ transform: `translateY(${-room}px)` }, { transform: "none" }], { duration: 240, easing: ease }));
+    for (const p of plays) p.currentTime = at;
   }
 
   /** Show one item's full record (staff view), its private proof facts stay scrambled. */
@@ -270,16 +302,161 @@ export class DeskPage {
     box.hidden = false;
     box.replaceChildren();
     const head = this.el("div", "section-head");
-    head.append(this.el("h3", "", item.description), this.el("span", "card-ref", item.ref));
+    head.append(this.el("h3", "", LostFoundCore.title(item)), this.el("span", "card-ref", item.ref));
     const list = this.el("dl", "facts");
     this.facts(list, [
       ["Found", `${item.foundOn}, ${item.area}`],
       ["Private details", "Held scrambled: the desk can check them but not read them"],
       ["Wrong proofs", `${this.store.triesUsed(ref)} of 3`],
     ]);
-    box.append(head, list);
+    if (item.photo?.startsWith("http")) {
+      const img = this.el("img", "record-photo");
+      Object.assign(img, { src: item.photo, alt: LostFoundCore.title(item), width: 600, height: 750 });
+      box.append(head, img, list);
+    } else box.append(head, list);
+    if (DeskStore.staffKey() === "demo" && this.store.isLogged(ref) && this.fresh?.ref !== ref) box.append(this.findIt(item));
     if (PARTNERS.length) box.append(this.handOnForm(item));
     this.renderHeld(this.store.items().filter((i) => i.status === "held"));
+  }
+
+  /** Once a kind and colour are chosen, the photo the item will be logged with. */
+  samplePhoto() {
+    const box = this.$("#log-photo"), kind = this.$("#log-category").value, colour = this.$("#log-colour").value;
+    // A photo picked from ours is the item's photo and already shows at the top; staff's own isn't kept, so the record shows a sample.
+    const src = this.photo?.sample ? "" : DeskStore.samplePhoto(kind, colour);
+    box.lastElementChild.textContent = `${this.photo ? "Your photo isn't kept, so the record shows this sample." : "Sample photo."} A search shows it blurred until the owner proves it's theirs.`;
+    box.hidden = !src;
+    if (!src) return;
+    box.firstElementChild.src = src;
+    box.firstElementChild.alt = `${colour} ${CATEGORIES[kind].label.toLowerCase()}`;
+  }
+
+  /** The photo step above the form: choose a photo, or one of ours, and staff's own AI fills in what it sees. */
+  startPhoto() {
+    const box = this.$("#photo-fill"), pick = this.el("button", "btn btn-secondary btn-block"), file = this.el("input");
+    pick.type = "button";
+    pick.innerHTML = `${Icons.svg("camera")}<span>Fill in from a photo</span>`;
+    Object.assign(file, { type: "file", accept: "image/*", hidden: true });
+    file.setAttribute("aria-label", "Photo of the found item");
+    pick.addEventListener("click", () => file.click());
+    file.addEventListener("change", () => { const f = file.files[0]; file.value = ""; if (f) this.usePhoto(f); });
+    this.photoPick = this.el("div", "photo-pick");
+    this.photoPick.append(pick, file, this.el("p", "photo-note", "Your own AI reads the photo and fills in the form for you to check. The photo isn't kept."));
+    this.photoState = this.el("div", "photo-state");
+    this.photoState.setAttribute("aria-live", "polite");
+    this.photoState.hidden = true;
+    box.append(this.photoPick, this.photoState);
+    // A field staff change is theirs from then on.
+    this.photoTags = new Map();
+    for (const type of ["input", "change"]) this.$("#log-form").addEventListener(type, (event) => { if (event.isTrusted) this.photoTags.get(event.target.name)?.remove(); });
+    // The long fields grow with their text, so all of it can be checked; Enter still sends the form.
+    this.$("#log-form").addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.target.tagName === "TEXTAREA") { event.preventDefault(); this.$("#log-form").requestSubmit(); } });
+  }
+
+  /** Our own photos to try it with, once demo staff are signed in (only the fictional desks have them). */
+  offerSamples() {
+    const names = DeskStore.samples();
+    if (!names.length) { this.sampleRow?.remove(); this.sampleRow = null; }
+    if (!names.length || this.sampleRow) return;
+    const row = this.sampleRow = this.el("div", "photo-samples");
+    row.append(this.el("p", "photo-note", "No photo to hand? Try one of these."));
+    for (const name of names) {
+      const b = this.el("button", "photo-sample"), img = this.el("img");
+      b.type = "button";
+      b.setAttribute("aria-label", `Use our photo of a ${CATEGORIES[name].label.toLowerCase()}`);
+      Object.assign(img, { src: DeskStore.stockPhoto(`sample-${name}`), alt: "", width: 64, height: 80 });
+      b.append(img);
+      b.addEventListener("click", () => this.usePhoto(img.src, name));
+      row.append(b);
+    }
+    this.photoPick.append(row);
+  }
+
+  clearPhoto() {
+    this.photo = null;
+    this.photoState.hidden = true;
+    this.photoPick.hidden = false;
+    // What this photo filled in, and nobody has changed since, goes with it.
+    for (const [name, tag] of this.photoTags) { if (tag.isConnected) this.$(`#log-${name}`).value = ""; tag.remove(); }
+    this.photoTags.clear();
+  }
+
+  /** Read one photo with staff's own AI. A later photo, or a sent form, makes an answer still on its way count for nothing. */
+  async usePhoto(source, sample = "") {
+    const photo = this.photo = { sample, url: "" };
+    const show = (text, ...actions) => {
+      const words = this.el("div", "photo-words");
+      words.append(this.el("p", "", text));
+      if (actions.length) { const row = this.el("div", "photo-acts"); row.append(...actions.map(([label, act]) => { const b = this.el("button", "btn btn-secondary btn-sm", label); b.type = "button"; b.addEventListener("click", act); return b; })); words.append(row); }
+      const img = photo.url ? this.el("img") : null;
+      if (img) Object.assign(img, { src: sample ? source : photo.url, alt: "The photo you chose", width: 80, height: 100 });
+      this.photoState.replaceChildren(...(img ? [img] : []), words);
+      this.photoState.hidden = false;
+      this.photoPick.hidden = true;
+    };
+    const other = ["Change photo", () => { this.clearPhoto(); this.samplePhoto(); }], again = ["Try again", () => this.usePhoto(source, sample)];
+    try { photo.url = await PhotoReader.shrink(source); } catch {
+      if (this.photo === photo) show("That photo couldn't be opened. Try a JPG or PNG.", other);
+      return;
+    }
+    if (this.photo !== photo) return;
+    if (!this.engine || OnDeviceRouter.stateOf(this.engine) === "none") {
+      show("Reading a photo needs your own AI. Connect one in the assistant, then try again, or fill in the form yourself.", ["Connect an AI", () => { this.showAssistant(true); const set = this.doc.querySelector(".ns-settings"); if (set) set.open = true; }], again, other);
+      return;
+    }
+    show("Your AI is reading the photo…");
+    this.photoState.dataset.busy = "true";
+    const wait = (event) => { if (this.photo === photo) this.photoState.querySelector("p").textContent = `Your AI is busy, so ${event.detail.model} is reading it…`; };
+    globalThis.addEventListener("ai-wait", wait);
+    try {
+      const seen = await PhotoReader.read(this.engine, photo.url);
+      if (this.photo !== photo) return;
+      if (!seen.category) { show("Your AI couldn't tell what this is. Try a closer photo, or fill in the form yourself.", other); return; }
+      this.fillFrom(seen);
+      const left = [!seen.marks && "a mark only the owner would know", !seen.inside && "something inside or with it", "where it was found"].filter(Boolean);
+      show(`Filled in from the photo. Check each field, then add ${left.length > 1 ? `${left.slice(0, -1).join(", ")} and ` : ""}${left.at(-1)}.`, other);
+    } catch (error) {
+      if (this.photo === photo) show(PhotoReader.why(error), again, other);
+    } finally {
+      globalThis.removeEventListener("ai-wait", wait);
+      if (this.photo === photo) delete this.photoState.dataset.busy;
+    }
+  }
+
+  /** Put what the AI saw in the form, each field marked until staff change it. What it didn't see is left as it was. */
+  fillFrom(seen) {
+    for (const [name, value] of Object.entries(seen)) {
+      const field = this.$(`#log-${name}`);
+      this.photoTags.get(name)?.remove();
+      if (!value) continue;
+      field.value = value;
+      field.setAttribute("aria-invalid", "false");
+      const tag = this.el("span", "from-photo", "From the photo");
+      this.photoTags.set(name, tag);
+      field.closest(".field-row").querySelector("label").append(tag);
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
+  /** Demo staff only: the other half of the story. The item they logged can be searched for, and proved, as its owner. */
+  findIt(item) {
+    const box = this.el("div", "find-it");
+    const proof = this.store.provable?.ref === item.ref ? this.store.provable.ok : true;
+    box.append(this.el("h4", "", `${item.ref} is logged. Now find it as its owner`));
+    if (!proof) {
+      box.append(this.el("p", "", "You can search for it, but its private details are everyday words that fit many items, so the desk agent would ask you to collect it in person. To get it back online, log another with one detail only its owner would know, like a fox patch."));
+    } else {
+      box.append(this.el("p", "", "Reclaim opens in a new tab with the search written for you. When the desk agent asks for proof, answer with the private details you logged."));
+    }
+    const noun = item.category === "clothing" ? "piece of clothing" : CATEGORIES[item.category].label.toLowerCase().split(" or ")[0];
+    const lost = `${/s$/.test(noun) ? "" : /^[aeiou]/.test(item.colour) ? "an " : "a "}${item.colour} ${noun}`;
+    const go = this.el("a", "btn btn-primary btn-block");
+    go.href = `${TRAVELLER_ORIGINS[0]}/search.html?q=${encodeURIComponent(`I lost ${lost} today at ${DESK.name} (${item.area.replaceAll(",", "")})`.slice(0, 200))}`;
+    go.target = "_blank";
+    go.rel = "noopener";
+    go.innerHTML = `<span>Find it on Reclaim</span>${Icons.svg("arrow-right")}`;
+    box.append(go);
+    return box;
   }
 
   /** Staff hand a held item on to another desk on the network; the record says where it went. */
@@ -328,6 +505,7 @@ export class DeskPage {
     event.preventDefault();
     const form = event.target;
     const entry = Object.fromEntries(new FormData(form).entries());
+    if (this.photo?.sample) entry.sample = this.photo.sample;
     const result = await this.logItem(entry);
     const error = this.$("#log-error");
     for (const el of form.elements) {
@@ -342,11 +520,17 @@ export class DeskPage {
     error.hidden = true;
     form.reset();
     this.select(result.ref);
+    // Demo staff get the next step right under the form; on a phone the list is a long way up, so they stay here.
+    const next = this.$("#log-next"), demo = DeskStore.staffKey() === "demo";
+    next.replaceChildren(...(demo ? [this.findIt(this.store.item(result.ref))] : []));
+    const show = demo && globalThis.innerWidth < 900 ? next : this.$(`#stage [data-ref="${result.ref}"]`);
+    show?.scrollIntoView?.({ block: "nearest" });
   }
 
   /** The page's own log operation; the assistant's log_found_item calls this too. */
   async logItem(entry) {
     const result = await this.saved(this.store.logItem(entry));
+    if (result.ok) this.fresh = { ref: result.ref, at: performance.now() };
     this.refresh();
     return result;
   }
@@ -358,7 +542,7 @@ export class DeskPage {
     list.replaceChildren();
     if (!returns.length) {
       const li = this.el("li", "empty-row");
-      li.append(this.emptyState("truck", "No returns booked yet", "An owner books pickup or post here after proving an item is theirs."));
+      li.append(this.emptyState("No returns booked yet", "An owner books pickup or post here after proving an item is theirs."));
       list.append(li);
       return;
     }

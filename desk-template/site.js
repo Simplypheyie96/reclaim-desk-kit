@@ -7,6 +7,7 @@ import { App } from "./js/app.js";
 import { DESK, PARTNERS, TRAVELLER_ORIGINS } from "./desk-data.js";
 import { ConfirmAction } from "./shared/confirm-action.js";
 import { ConsentCard } from "./shared/consent-card.js";
+import { LostFoundCore } from "./shared/lf-core.js";
 
 export class AssistantMount {
   static GREETING = `Ask me about ${DESK.name}: opening hours, where to collect, posting. Staff can log a newly found item here${PARTNERS.length ? ", or hand one on to another desk" : ""}. Lost something? Reclaim searches every desk on your trip at once.`;
@@ -18,6 +19,11 @@ export class AssistantMount {
   static ITEM = /\b(bags?|backpacks?|rucksacks?|suitcases?|luggage|holdalls?|duffel|totes?|wallets?|purses?|handbags?|phones?|iphones?|mobiles?|smartphones?|laptops?|macbooks?|tablets?|ipads?|kindles?|passports?|ids?|keys?|keyrings?|umbrellas?|jackets?|coats?|hoodies?|jumpers?|sweaters?|scarf|scarves|hats?|caps?|gloves?|shoes?|trainers?|sneakers?|boots?|headphones?|earbuds?|airpods?|earphones?|glasses|sunglasses|spectacles|watch(?:es)?|rings?|necklaces?|bracelets?|earrings?|jewell?ery|chargers?|cables?|power ?banks?|toys?|teddy|books?|cameras?|bottles?|flasks?|cards?|documents?|folders?)\b/i;
   /** A question about the desk itself stays here, even when it names an item. */
   static ASKING = /^(what|when|where|how|do|does|can|could|are|is there|which|who|why)\b/i;
+
+  static title(ref) {
+    const item = App.page?.store?.item(ref);
+    return item ? LostFoundCore.title(item) : "";
+  }
 
   /** True when this message is a traveller's search, which belongs on Reclaim. */
   static isSearch(text) {
@@ -83,6 +89,7 @@ export class AssistantMount {
         sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
       });
       AssistantMount.engine = booted.engine;
+      if (App.page) App.page.engine = booted.engine; // the log form reads photos with the AI connected here
       // A desk that handed an item on may ask that desk: the card names it and the whole question. It passes on no other facts.
       ConsentCard.install(booted.engine, []);
       // Handing an item on can't be undone, so staff see the item and the desk before it happens.
@@ -92,7 +99,7 @@ export class AssistantMount {
           sentence: "It leaves this desk for good. A search will say where it went, and that desk checks the owner's proof.",
           confirm: "Hand it on",
           decline: "Keep it here",
-          rows: (a) => [["Item", a.ref], ["What it is", App.page?.store?.item(a.ref)?.description], ["To", PARTNERS.find((p) => p.id === a.to)?.name || a.to]],
+          rows: (a) => [["Item", a.ref], ["What it is", AssistantMount.title(a.ref)], ["To", PARTNERS.find((p) => p.id === a.to)?.name || a.to]],
         },
       });
       AssistantMount.fitPanel();

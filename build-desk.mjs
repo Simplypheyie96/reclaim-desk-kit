@@ -3,9 +3,9 @@
 // It also holds the helpers the traveller build shares (manifest, hocon, grounding, prepare).
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 /**
  * What a desk's answer may carry back upstream (spec 2.1), by the names its actions return: a
@@ -108,8 +108,9 @@ function shareTags(DESK, siteOrigin, ogImage, outDir) {
   if (ogImage) {
     copyFileSync(ogImage, join(outDir, "og.jpg"));
     const alt = `${title}, in the desk's own colours: where to find it, its opening hours, and that you can ask it through your AI agent with Reclaim.`;
-    tags.push(["property", "og:image", `${site}/og.jpg`], ["property", "og:image:width", "1200"], ["property", "og:image:height", "630"], ["property", "og:image:alt", alt],
-      ["name", "twitter:card", "summary_large_image"], ["name", "twitter:image", `${site}/og.jpg`], ["name", "twitter:image:alt", alt]);
+    const ogv = createHash("sha1").update(readFileSync(ogImage)).digest("hex").slice(0, 8); // a new image, a new address: link previews cache by address
+    tags.push(["property", "og:image", `${site}/og.jpg?v=${ogv}`], ["property", "og:image:width", "1200"], ["property", "og:image:height", "630"], ["property", "og:image:alt", alt],
+      ["name", "twitter:card", "summary_large_image"], ["name", "twitter:image", `${site}/og.jpg?v=${ogv}`], ["name", "twitter:image:alt", alt]);
   }
   return tags.map(([k, n, v]) => `    <meta ${k}="${n}" content="${esc(v)}">`).join("\n");
 }
@@ -131,6 +132,26 @@ export function buildNetwork(dir, network, skillDir) {
 }
 
 /**
+ * Split a desk's items into what its site publishes and what stays private.
+ * desk-data.js is public: the private proof answers and brand never leave the build in plain words,
+ * and before proof an item shows only thumbs/<ref>.jpg, blurred before it was saved.
+ * :returns: {items: for desk-data.js, records: {ref: scramble + description + clear photo} for the shared log, thumbs: files to copy}
+ */
+export function publicItems({ DESK, configPath, siteOrigin, hideProofs, core }) {
+  const files = new Map(DESK.items.map((i) => [i.ref, join(dirname(configPath), "thumbs", `${i.ref}.jpg`)]).filter(([, f]) => existsSync(f)));
+  const all = DESK.items.map(({ proof, brand, ...item }) => ({
+    ...item,
+    ...(files.has(item.ref) ? { thumb: `${siteOrigin.replace(/\/+$/, "")}/thumbs/${item.ref}.jpg` } : {}),
+    proofHash: core.hashProof({ inside: proof?.inside, marks: proof?.marks, brand }, randomBytes(16).toString("hex")),
+  }));
+  const records = Object.fromEntries(all.map((i) => [i.ref, { ...i.proofHash, description: i.description, ...(i.photo ? { photo: i.photo } : {}) }]));
+  // With hideProofs (a desk whose shared log checks proof), even the scrambles stay private, since a short answer
+  // can be guessed from its scramble offline. The log gives the full record to the proven owner and to staff.
+  const items = hideProofs ? all.map(({ proofHash, description, photo, ...item }) => ({ ...item, hasBrand: proofHash.brand.length > 0 })) : all;
+  return { items, records, thumbs: [...files.values()] };
+}
+
+/**
  * Build one desk site into outDir.
  *   configPath       the desk's config module (exports DESK), written to desk-data.js with answers scrambled
  *   siteOrigin       where the desk will be hosted; the returned networkUrl is built on it
@@ -148,15 +169,11 @@ export async function buildDesk({ configPath, siteOrigin, travellerOrigins, netw
   const { ICON_PATHS } = await import(pathToFileURL(join(sharedDir, "icons.js")).href);
   const { PARTNER_RULES, CRUSE_RULES, grounding } = loadRules(skillDir);
   prepare({ dir: outDir, source: templateDir, sharedDir, skillDir, aiProxy, tests });
-  // desk-data.js is public. Each item's private proof answers and brand are written only as
-  // salted hashes of their words (LostFoundCore.hashProof); the plain config never leaves the build.
   const { LostFoundCore } = await import(pathToFileURL(join(sharedDir, "lf-core.js")).href);
-  const scrambled = DESK.items.map(({ proof, brand, ...item }) => ({ ...item, proofHash: LostFoundCore.hashProof({ inside: proof?.inside, marks: proof?.marks, brand }, randomBytes(16).toString("hex")) }));
-  // With hideProofs (a desk whose shared log checks proof), even the scrambles stay private: a short
-  // answer can be guessed from its scramble offline, so only the shared log holds them (returned as proofs).
-  const proofs = Object.fromEntries(scrambled.map((i) => [i.ref, i.proofHash]));
-  const items = hideProofs ? scrambled.map(({ proofHash, ...item }) => ({ ...item, hasBrand: proofHash.brand.length > 0 })) : scrambled;
-  writeFileSync(join(outDir, "desk-data.js"), `// Built by build-desk.mjs. ${hideProofs ? "The answers that prove an item is yours are not here: the desk's shared log holds them and checks them." : "The answers that prove an item is yours are stored only as scrambled words (proofHash)."}
+  const { items, records: proofs, thumbs } = publicItems({ DESK, configPath, siteOrigin, hideProofs, core: LostFoundCore });
+  if (thumbs.length) mkdirSync(join(outDir, "thumbs"), { recursive: true });
+  for (const file of thumbs) copyFileSync(file, join(outDir, "thumbs", basename(file)));
+  writeFileSync(join(outDir, "desk-data.js"), `// Built by build-desk.mjs. ${hideProofs ? "The answers that prove an item is yours, the full descriptions and the clear photos are not here: the desk's shared log holds them." : "The answers that prove an item is yours are stored only as scrambled words (proofHash)."}
 export const DESK = ${JSON.stringify({ ...DESK, items }, null, 2)};
 // The traveller site, the only caller allowed to check proofs and book returns here.
 export const TRAVELLER_ORIGINS = ${JSON.stringify(travellerOrigins)};

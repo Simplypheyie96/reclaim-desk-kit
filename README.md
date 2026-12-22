@@ -26,7 +26,7 @@ You need Node 22 or newer on one computer. Nothing is installed.
 4. Ask to join with the [join form](https://reclaim-ex7.pages.dev/join#ask): your network URL, which `setup.mjs` prints (for example `https://your-desk.example/lakeside_ferry_terminal_lost_property`), and your origin. Joining isn't automatic yet: Reclaim adds your desk by hand.
 5. Reclaim sends you three things: your desk id, the shared log's address and your staff key (privately, by email). Build again with all three, then upload `site/` again:
    `node setup.mjs https://your-desk.example --store <address> --desk <id> --key <staff key>`
-   This also sends your items' proof answers, scrambled, to the shared log. Run it again whenever you change the items in `desk.config.js`.
+   This also sends your items' full descriptions and their proof answers, scrambled, to the shared log. Your site publishes neither: the log gives them only to an item's proven owner and to your staff. Run it again whenever you change the items in `desk.config.js`.
 
 ## The shared log and your staff key
 

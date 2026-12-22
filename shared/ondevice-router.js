@@ -11,6 +11,7 @@
 
 import { AI_PROXY } from "./ai-proxy.js";
 import { ConfirmAction } from "./confirm-action.js";
+import { Icons } from "./icons.js";
 import { upsertByokProfile } from "../runtime/byok.js";
 import { API_KEY_PROVIDERS } from "../runtime/ui.js";
 
@@ -263,17 +264,23 @@ Answer with JSON only: {"action":"reply","text":"..."} to answer the user, or {"
 
   /**
    * Free OpenRouter models that follow tool calls and JSON, tried in turn when the visitor's
-   * free model is busy (checked against OpenRouter's model list on 10 Dec).
+   * free model is busy (checked against OpenRouter's model list on 22 Dec).
    */
   static FREE_FALLBACKS = [
     "google/gemma-4-31b-it:free",
     "google/gemma-4-26b-a4b-it:free",
     "nvidia/nemotron-3.5-super-vl:free",
-    "meta/muse-ember-1.1:free",
+    "z-ai/glm-5.3:free",
     "recursive/flint-v1.1:free",
   ];
 
+  /** The ones that can also read a picture: a call with a picture is handed only to these. */
+  static FREE_SEEING = [...OnDeviceRouter.FREE_FALLBACKS.slice(0, 3), "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"];
+
   static busy(res) { return [429, 502, 503, 504].includes(res.status); }
+
+  /** This model can't answer but another free one may: busy, or no longer offered (404). */
+  static passOn(res) { return OnDeviceRouter.busy(res) || res.status === 404; }
 
   /**
    * One model call with a time limit. A free model that hangs in silence (no "busy" reply) would
@@ -314,22 +321,24 @@ Answer with JSON only: {"action":"reply","text":"..."} to answer the user, or {"
     let body = null;
     try { body = JSON.parse(init.body || "{}"); } catch { body = null; }
     const free = body && /openrouter\.ai/.test(url) && /:free$/.test(body.model || "");
+    const others = free && /"image_url"/.test(init.body) ? OnDeviceRouter.FREE_SEEING : OnDeviceRouter.FREE_FALLBACKS;
     // Start on the free model that answered last time, so later turns skip the busy ones.
-    const first = free && OnDeviceRouter.freeModel ? OnDeviceRouter.freeModel : body?.model;
+    const first = free && others.includes(OnDeviceRouter.freeModel) ? OnDeviceRouter.freeModel : body?.model;
     // Free models get 20 s to start answering before the next one is tried; a visitor's own paid model gets 60 s.
     const limit = free ? 20000 : 60000;
     let res = await OnDeviceRouter.attempt(original, input, first && first !== body?.model ? { ...init, body: JSON.stringify({ ...body, model: first }) } : init, limit);
     // An account out of free requests for the day gets the same answer from every free model: stop here.
     if (free && res.status === 429 && /per-day/.test(await res.clone().text().catch(() => ""))) return res;
     if (free && !OnDeviceRouter.busy(res) && res.ok) OnDeviceRouter.freeModel = first;
-    if (OnDeviceRouter.busy(res) && free) {
+    if (OnDeviceRouter.passOn(res) && free) {
       const stop = Date.now() + 80000; // never more than about a minute and a half in all
-      for (const model of OnDeviceRouter.FREE_FALLBACKS.filter((m) => m !== first)) {
+      for (const model of others.filter((m) => m !== first)) {
         if (init.signal?.aborted || Date.now() > stop) return res;
         OnDeviceRouter.waiting(model, res.status === 504 ? "slow" : "busy");
         const next = await OnDeviceRouter.attempt(original, input, { ...init, body: JSON.stringify({ ...body, model }) }, limit);
-        if (!OnDeviceRouter.busy(next)) { if (next.ok) OnDeviceRouter.freeModel = model; return next; }
-        res = next;
+        if (!OnDeviceRouter.passOn(next)) { if (next.ok) OnDeviceRouter.freeModel = model; return next; }
+        // A retired model's "not found" never stands in for "busy", which is what the visitor needs to hear.
+        if (OnDeviceRouter.busy(next)) res = next;
       }
     }
     for (const wait of [3000, 6000]) {
@@ -347,14 +356,13 @@ Answer with JSON only: {"action":"reply","text":"..."} to answer the user, or {"
   /**
    * The runtime's Delete setup sits inside Advanced settings (and the search page's key panel
    * hides it), yet a visitor must always be able to remove a saved key (spec §4). Put a
-   * "Remove my key" button under the In use line whenever a setup is saved.
+   * "Remove my key" button under the key field (and its "Manage this key" link) whenever a setup is saved.
    */
   static showRemoveKey(root = document) {
     const line = root.querySelector("#ns-in-use"), profile = root.querySelector("#ns-profile"), del = root.querySelector("#ns-delete-profile");
     if (!line || !profile || !del || root.querySelector(".rc-remove-key")) return;
     const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "ghost rc-remove-key"; btn.textContent = "Remove my key";
-    btn.style.marginTop = "8px";
+    btn.type = "button"; btn.className = "ghost rc-remove-key"; btn.innerHTML = `${Icons.svg("delete-bin")}<span>Remove my key</span>`;
     // The runtime also keeps this tab's copy of the key in sessionStorage; removing must clear it too,
     // or the page goes on using the key. Then start again from a clean page.
     btn.addEventListener("click", async () => {
@@ -366,7 +374,7 @@ Answer with JSON only: {"action":"reply","text":"..."} to answer the user, or {"
       if (key) key.value = "";
       location.reload();
     });
-    line.after(btn);
+    (root.querySelector(".ns-otari-key") || root.querySelector("#ns-key")?.closest("label") || line).after(btn);
     // The runtime's own Delete setup removes a saved key at once: ask first there too.
     del.addEventListener("click", async (event) => {
       if (del.dataset.asked) { delete del.dataset.asked; return; }

@@ -2,7 +2,7 @@
 // Builds your desk's site from desk.config.js into ./site, ready to host.
 //   node setup.mjs https://lost-property.example.org
 // Needs Node 22 or newer. Nothing is installed. Nothing leaves your computer, except that a desk on
-// Reclaim's shared log (--store) sends it the scrambled proof answers, which the site never publishes.
+// Reclaim's shared log (--store) sends it the scrambled proof answers and the full descriptions, which the site never publishes.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -69,7 +69,8 @@ const { notes, networkUrl, proofs } = await buildDesk({
 if (process.exitCode) fail(`The network did not build:\n  ${notes.join("\n  ")}`);
 
 // The site publishes no proof answers, not even scrambled (a short answer can be guessed from its
-// scramble). The shared log keeps them and checks every owner's answers, three tries each.
+// scramble), and no full descriptions. The shared log keeps them, checks every owner's answers, three
+// tries each, and gives the full record only to the proven owner and your staff.
 if (store.url) {
   const res = await fetch(`${store.url}/desks/${encodeURIComponent(store.desk)}`, {
     method: "POST", headers: { "Content-Type": "application/json", Origin: url.origin, Authorization: `Bearer ${staffKey}` },

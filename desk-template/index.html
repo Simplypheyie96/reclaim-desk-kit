@@ -52,6 +52,7 @@ __PUBLIC__
             <section id="log" aria-labelledby="log-title">
               <h3 id="log-title">Log a found item</h3>
               <form id="log-form" novalidate>
+                <div class="photo-fill" id="photo-fill"></div>
                 <div class="grid-2">
                   <div class="field-row">
                     <label for="log-category">Kind</label>
@@ -72,21 +73,26 @@ __PUBLIC__
                     <select id="log-area" name="area" required></select>
                   </div>
                 </div>
+                <figure class="log-photo" id="log-photo" hidden>
+                  <img alt="" width="80" height="100">
+                  <figcaption>Sample photo. A search shows it blurred until the owner proves it's theirs.</figcaption>
+                </figure>
                 <div class="field-row">
                   <label for="log-description">Public description</label>
-                  <input id="log-description" name="description" maxlength="160" placeholder="What it is and its colour" autocomplete="off">
+                  <textarea id="log-description" name="description" maxlength="160" placeholder="What it is and its colour" autocomplete="off" rows="1"></textarea>
                 </div>
                 <div class="field-row">
                   <label for="log-inside">Private: inside or with it</label>
-                  <input id="log-inside" name="inside" maxlength="200" placeholder="What was inside, like a Lisbon tram ticket" autocomplete="off">
+                  <textarea id="log-inside" name="inside" maxlength="200" placeholder="Such as a Lisbon tram ticket" autocomplete="off" rows="1"></textarea>
                 </div>
                 <div class="field-row">
                   <label for="log-marks">Private: marks</label>
-                  <input id="log-marks" name="marks" maxlength="200" placeholder="Marks only the owner would know, like a fox patch" autocomplete="off">
+                  <textarea id="log-marks" name="marks" maxlength="200" placeholder="Such as a fox patch" autocomplete="off" rows="1"></textarea>
                 </div>
                 <p class="field-error" id="log-error" role="alert" hidden></p>
                 <button class="btn btn-primary btn-block" type="submit" id="log-submit"></button>
               </form>
+              <div id="log-next" aria-live="polite"></div>
             </section>
 
             <section id="returns" aria-labelledby="returns-title">
@@ -107,14 +113,14 @@ __PUBLIC__
       <a href="__TRAVELLER_URL__">Lost property on Reclaim</a>
     </footer>
 
-    <button class="launch" type="button" id="assistant-open" aria-controls="assistant-panel" aria-expanded="false"><span id="launch-icon"></span><span>Ask the desk</span></button>
+    <button class="launch" type="button" id="assistant-open" aria-controls="assistant-panel" aria-expanded="false"><span id="launch-icon"></span><span>Ask the desk agent</span></button>
 
     <div class="panel" id="assistant-panel" role="dialog" aria-modal="false" aria-labelledby="assistant-heading" hidden>
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
         <header class="panel-head">
           <span class="mark" id="panel-mark"></span>
           <div class="panel-title">
-            <h2 id="assistant-heading">Ask the desk</h2>
+            <h2 id="assistant-heading">Ask the desk agent</h2>
             <p id="assistant-status" role="status">Connecting</p>
           </div>
           <button class="icon-btn" type="button" id="assistant-close" aria-label="Close the assistant"></button>

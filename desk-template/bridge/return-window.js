@@ -8,7 +8,6 @@ import { DeskActions } from "../js/desk-actions.js";
 import { DeskStore } from "../js/desk-store.js";
 import { Icons } from "../shared/icons.js";
 import { Brand } from "../js/brand.js";
-import { LostFoundCore } from "../shared/lf-core.js";
 
 export class ReturnWindow {
   static definition() {
@@ -40,7 +39,7 @@ export class ReturnWindow {
     const box = document.createElement("main");
     box.className = "window";
     state.box = box;
-    const item = state.store.item(state.request.ref);
+    const item = state.store.released;
     // The owner sees the item they are booking: proof is checked, so the photo is unblurred.
     const head = document.createElement("div");
     head.className = "rw-item";
@@ -49,7 +48,7 @@ export class ReturnWindow {
     if (item.photo) {
       const img = document.createElement("img");
       img.className = "rw-photo";
-      img.src = LostFoundCore.photo(item.photo, 320);
+      img.src = item.photo;
       img.alt = item.description;
       img.width = 112; img.height = 140;
       head.append(img);

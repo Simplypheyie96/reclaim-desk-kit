@@ -17,7 +17,7 @@ export class DeskStore {
     this.key = `lf-${DESK.id}`;
   }
 
-  /** The shared log as last read: {logged, moved, returned, returns?}. null = this browser only. */
+  /** The shared log as last read: {logged, moved, returned, returns?, records?}. null = this browser only. */
   static shared = null;
   /** Why the shared log couldn't be read, or "". */
   static trouble = "";
@@ -132,24 +132,34 @@ export class DeskStore {
 
   /** Every item in the log: the demo items, then staff entries, with returned ones marked. */
   items() {
-    // The fictional desks' own items (DESK.items) stay on the shelf after a booking, so every
-    // visitor can try the whole claim. Items staff log leave the shelf once booked.
-    const builtIn = new Set(DESK.items.map((i) => i.ref));
-    const returned = new Set(this.returns().map((r) => r.ref).filter((ref) => !builtIn.has(ref)));
-    const demo = DESK.items.map((i) => ({
-      ...i,
-      foundOn: LostFoundCore.daysAgo(i.daysAgo, this.now),
-      // Handed on to another desk (an airline gives what it finds on board to the airport):
-      // the record stays so a search can say where the item went.
-      ...(i.movedTo ? { status: "moved", movedTo: { ...i.movedTo, on: LostFoundCore.daysAgo(i.movedTo.daysAgo, this.now) } } : { status: "held" }),
-    }));
-    const moved = this.read("moved", {});
-    const all = demo.concat(this.read("logged", [])).map((i) => (moved[i.ref] ? { ...i, status: "moved", movedTo: moved[i.ref] } : i));
-    return all.map((i) => ({ ...i, status: returned.has(i.ref) ? "returned" : i.status || "held" }));
+    // The site publishes no full descriptions; signed-in staff get them from the shared log.
+    const records = (DeskStore.staffKey() && DeskStore.shared?.records) || {};
+    const published = DESK.items.map((i) => (records[i.ref] ? { ...i, description: records[i.ref] } : i));
+    return LostFoundCore.shelf(published, { logged: this.read("logged", []), moved: this.read("moved", {}), returned: this.returns().map((r) => r.ref) }, this.now);
   }
 
   item(ref) {
     return this.items().find((i) => i.ref === ref);
+  }
+
+  /** The sample photo a logged item of this kind and colour gets on the fictional desks; "" when there is none. */
+  static samplePhoto(category, colour) {
+    return DeskStore.stockPhoto(`${category}-${colour}`);
+  }
+
+  /** The photos demo staff can try the photo step with: their names, on the fictional desks only. */
+  static samples() {
+    return DeskStore.staffKey() ? Object.keys(DeskStore.shared?.stock || {}).filter((k) => k.startsWith("sample-")).map((k) => k.slice(7)) : [];
+  }
+
+  static stockPhoto(key) {
+    const name = DeskStore.staffKey() && DeskStore.shared?.stock?.[key];
+    return name ? new URL(`/photos/${name}.jpg`, location.href).href : "";
+  }
+
+  /** Whether staff logged this item (not one of the desk's built-in ones). */
+  isLogged(ref) {
+    return this.read("logged", []).some((i) => i.ref === ref);
   }
 
   /** Public facts about the desk: name, opening hours, where it is, how returns work. */
@@ -207,6 +217,8 @@ export class DeskStore {
   async verifyShared(ref, answers) {
     const { body } = await DeskStore.call("", { method: "POST", body: JSON.stringify({ op: "verify", ref, answers }) })
       .catch(() => ({ body: { ok: false, reason: "The desk's shared log can't be reached, so the answers weren't checked and no try was used. Try again." } }));
+    // The shared log keeps a built-in item's age, not its date: the owner sees the same day the search showed.
+    if (body.item && !body.item.foundOn) body.item.foundOn = this.item(ref)?.foundOn;
     return this.verdict(body);
   }
 
@@ -260,7 +272,8 @@ export class DeskStore {
       return { ok: false, reason: Object.values(errors)[0], errors };
     }
     const logged = this.read("logged", []);
-    const ref = `${DESK.prefix}-${String(9000 + logged.length + 1)}`;
+    // One past the highest so far, not the count: demo items expire from the log, and a count would reuse a ref still in it.
+    const ref = `${DESK.prefix}-${logged.reduce((top, i) => Math.max(top, Number(i.ref.split("-").pop()) || 0), 9000) + 1}`;
     const split = (text) => String(text).split(/[,;]/).map((s) => s.trim()).filter(Boolean);
     const words = LostFoundCore.keywords(entry.description);
     logged.push({
@@ -274,10 +287,19 @@ export class DeskStore {
       // Saved scrambled, like the built-in items: the plain answers are never stored.
       proofHash: LostFoundCore.hashProof({ inside: split(entry.inside), marks: split(entry.marks), brand: String(entry.brand || "").trim() }),
       status: "held",
+      ...(DeskStore.samples().includes(entry.sample) ? { sample: entry.sample } : {}),
     });
     this.write("logged", logged);
+    this.provable = { ref, ok: this.canProve(logged.at(-1), { inside: split(entry.inside), marks: split(entry.marks), brand: [entry.brand] }) };
     if (DeskStore.shared) this.saving = DeskStore.push({ op: "log", item: logged.at(-1) });
     return { ok: true, ref, foundOn: this.today() };
+  }
+
+  /** Whether an owner who remembers these details could prove the item online: everyday words alone never can. */
+  canProve(item, facts) {
+    const best = (id) => facts[id].find((f) => LostFoundCore.factFits(item, id, String(f)) === "specific") || facts[id][0];
+    const answers = Object.fromEntries(LostFoundCore.questions(item, DESK.opensItems).map(({ id }) => [id, String(best(id) || "")]));
+    return Boolean(LostFoundCore.verify(item, answers, 0, DESK.opensItems).verified);
   }
 
   /**
@@ -319,6 +341,7 @@ export class DeskStore {
       : await this.verifyShared(args.ref, args.answers);
     if (!verdict.ok || verdict.noCheck) return verdict.reason;
     if (!verdict.verified) return "The proof answers do not match this item, so nothing can be booked.";
+    this.released = verdict.item; // the full record, for the window to show its owner
     return "";
   }
 

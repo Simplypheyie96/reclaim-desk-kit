@@ -49,7 +49,7 @@ export const MAX_ANSWER_WORDS = 10;
  * Words that fit most found items: everyday things, everyday marks, colours. A fact made only of
  * these is easy to guess, so an owner must also name one fact that isn't.
  */
-const COMMON_ANSWER_WORDS = ["charger", "cable", "lead", "wallet", "purse", "key", "keys", "phone", "pen", "book", "notebook", "card", "cards", "cash", "money", "coins", "receipt", "receipts", "ticket", "laptop", "tablet", "case", "cover", "sleeve", "bag", "pouch", "cloth", "adapter", "plug", "stylus", "fob", "tag", "keyring", "ring", "photo", "picture", "sticker", "scratch", "scratches", "dent", "crack", "cracked", "initials", "name", "stain", "chip", "worn", "broken", "patch", "label", "ribbon", "torn", "faded", "tape", "badge", "mark", "scuff", "hole", "logo", "zip", "strap", "handle", "wood", "wooden", "plastic", "metal", "leather", "fabric", "hard", "soft", "button", "pocket", "black", "white", "blue", "red", "green", "grey", "gray", "brown", "yellow", "pink", "purple", "orange", "silver", "gold", "dark", "light", "old", "new", "water", "bottle", "headphones", "earbuds", "gloves", "opener", "camera", "sandals", "trainers", "shoes", "luggage", "beach", "dog", "cat", "missing", "loose", "arm", "corner", "torch", "umbrella", "glasses", "sunglasses", "scarf", "hat", "jacket", "snacks", "tissues", "makeup", "passport"];
+const COMMON_ANSWER_WORDS = ["none", "nothing", "no", "not", "any", "empty", "unknown", "plain", "mark", "marks", "charger", "cable", "lead", "wallet", "purse", "key", "keys", "phone", "pen", "book", "notebook", "card", "cards", "cash", "money", "coins", "receipt", "receipts", "ticket", "laptop", "tablet", "case", "cover", "sleeve", "bag", "pouch", "cloth", "adapter", "plug", "stylus", "fob", "tag", "keyring", "ring", "photo", "picture", "sticker", "scratch", "scratches", "dent", "crack", "cracked", "initials", "name", "stain", "chip", "worn", "broken", "patch", "label", "ribbon", "torn", "faded", "tape", "badge", "mark", "scuff", "hole", "logo", "zip", "strap", "handle", "wood", "wooden", "plastic", "metal", "leather", "fabric", "hard", "soft", "button", "pocket", "black", "white", "blue", "red", "green", "grey", "gray", "brown", "yellow", "pink", "purple", "orange", "silver", "gold", "dark", "light", "old", "new", "water", "bottle", "headphones", "earbuds", "gloves", "opener", "camera", "sandals", "trainers", "shoes", "luggage", "beach", "dog", "cat", "missing", "loose", "arm", "corner", "torch", "umbrella", "glasses", "sunglasses", "scarf", "hat", "jacket", "snacks", "tissues", "makeup", "passport"];
 
 /** Words an answer may hold beyond the fact it names ("a blue sticker from Lisbon"), so a list of guesses doesn't fit. */
 export const MAX_EXTRA_WORDS = 3;
@@ -60,12 +60,19 @@ export const MATCH_THRESHOLD = 60;
 
 export class LostFoundCore {
   /**
-   * A found item's picture. Before proof a desk shares only a heavily blurred copy.
-   * (Demo: the photo host blurs on request; a real desk would serve a pre-blurred file.)
+   * A found item's clear picture, for its proven owner only. Before proof a desk shares item.thumb,
+   * a small file that was blurred when the site was built, so no address leads back to the clear one.
    */
-  static photo(id, width, blur = 0) {
-    if (!id) return "";
-    return `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&h=${Math.round(width * 1.25)}&q=70${blur ? `&blur=${blur}` : ""}`;
+  static photo(id, width) {
+    if (!id || /^https?:/.test(id)) return id || "";
+    return `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&h=${Math.round(width * 1.25)}&q=70`;
+  }
+
+  /** What to call an item: its description where the reader may see it, else its colour, kind and public features. */
+  static title(item) {
+    if (item.description) return item.description;
+    const features = (item.keywords || []).join(", ");
+    return `${item.colour[0].toUpperCase()}${item.colour.slice(1)} ${CATEGORIES[item.category].label.toLowerCase()}${features ? `: ${features}` : ""}`;
   }
 
   /**
@@ -100,6 +107,19 @@ export class LostFoundCore {
   }
 
   /**
+   * The words of a private detail an owner must name. Staff write where a mark is ("coffee ring on the
+   * cover"); an owner says "a coffee ring". The place is dropped only when what is left is still specific.
+   */
+  static factWords(fact) {
+    const telling = (text) => LostFoundCore.words(text).filter((w) => !FILLER.has(w));
+    const head = telling(String(fact).replace(/\s+(?:on|in|inside|under|near|at|by|along|across|behind|around|down)\s+(?:the|its|one|a|an|both|each)\b.*$/i, ""));
+    const common = new Set(LostFoundCore.commonWords());
+    if (head.some((w) => !common.has(w))) return head;
+    const all = telling(fact);
+    return all.length ? all : LostFoundCore.words(fact);
+  }
+
+  /**
    * Scramble an item's private answers, so a desk can check them without storing them.
    *
    * :param proof: {inside: [facts], marks: [facts], brand: "text"}.
@@ -107,8 +127,8 @@ export class LostFoundCore {
    * :return: {salt, inside, marks, brand}: each fact a list of scrambled words, brand [] or one fact.
    */
   static hashProof({ inside = [], marks = [], brand = "" }, salt = LostFoundCore.newSalt()) {
-    const facts = (list) => list.map((f) => LostFoundCore.hashWords(salt, f)).filter((f) => f.length);
-    return { salt, inside: facts(inside), marks: facts(marks), brand: facts([brand]) };
+    const facts = (list, wordsOf) => list.map((f) => wordsOf(f).map((w) => LostFoundCore.hashWord(salt, w))).filter((f) => f.length);
+    return { salt, inside: facts(inside, LostFoundCore.factWords), marks: facts(marks, LostFoundCore.factWords), brand: facts([brand], LostFoundCore.words) };
   }
 
   /** True when the desk holds a brand for the item (scrambled or plain). */
@@ -127,17 +147,21 @@ export class LostFoundCore {
    */
   static factFits(item, id, answer) {
     const h = item.proofHash;
+    // The question's own words need no repeating: asked what the handle is like, "a duck head" names a "duck head handle".
+    const asked = LostFoundCore.words({ inside: CATEGORIES[item.category]?.inside, marks: MARKS_QUESTION, brand: BRAND_QUESTION }[id] || "");
+    const bare = (fact, said) => { const rest = fact.filter((w) => !said.has(w)); return rest.length ? rest : fact; };
     if (!h) {
       const plain = id === "brand" ? (item.brand ? [item.brand] : []) : item.proof[id] || [];
       const known = new Set(plain.flatMap((f) => LostFoundCore.words(f)));
-      const named = plain.filter((f) => LostFoundCore.answerFits(answer, [f]));
+      const facts = plain.map((f) => bare(id === "brand" ? LostFoundCore.words(f) : LostFoundCore.factWords(f), new Set(asked)).join(" "));
+      const named = facts.filter((f) => LostFoundCore.answerFits(answer, [f]));
       if (!named.length || LostFoundCore.meaningfulWords(answer).filter((w) => !known.has(w)).length > MAX_EXTRA_WORDS) return false;
       const common = new Set([...LostFoundCore.commonWords(), ...LostFoundCore.words((item.keywords || []).join(" "))]);
       return named.some((f) => !LostFoundCore.words(f).every((w) => common.has(w))) ? "specific" : "common";
     }
     const said = new Set(LostFoundCore.hashWords(h.salt, answer));
-    const facts = h[id] || [];
-    const named = facts.filter((fact) => fact.length > 0 && fact.every((w) => said.has(w)));
+    const facts = h[id] || [], inQuestion = new Set(asked.map((w) => LostFoundCore.hashWord(h.salt, w)));
+    const named = facts.map((fact) => bare(fact, inQuestion)).filter((fact) => fact.length > 0 && fact.every((w) => said.has(w)));
     if (!named.length) return false;
     // A fact named among many other things is a list of guesses, not an owner's answer.
     const known = new Set(facts.flat());
@@ -281,7 +305,7 @@ export class LostFoundCore {
       foundOn: item.foundOn,
       area: item.area,
       score,
-      thumb: LostFoundCore.photo(item.photo, 320, 18),
+      thumb: item.thumb || "",
       features: item.keywords || [],
       why: reasons,
       proofQuestions: LostFoundCore.questions(item, opensItems),
@@ -308,6 +332,29 @@ export class LostFoundCore {
     list.push({ id: "marks", text: MARKS_QUESTION });
     if (LostFoundCore.hasBrand(item)) list.push({ id: "brand", text: BRAND_QUESTION });
     return list;
+  }
+
+  /**
+   * Every item a desk has, from what its site publishes and its shared log.
+   *
+   * :param published: The desk's own items (desk-data), dated in days ago.
+   * :param log: {logged, moved, returned} from the shared log.
+   */
+  static shelf(published, { logged = [], moved = {}, returned = [] } = {}, now = new Date()) {
+    // The fictional desks' own items stay on the shelf after a booking, so every visitor can
+    // try the whole claim. Items staff log leave the shelf once booked.
+    const builtIn = new Set(published.map((i) => i.ref));
+    const gone = new Set(returned.filter((ref) => !builtIn.has(ref)));
+    const own = published.map((i) => ({
+      ...i,
+      foundOn: LostFoundCore.daysAgo(i.daysAgo, now),
+      // Handed on to another desk (an airline gives what it finds on board to the airport):
+      // the record stays so a search can say where the item went.
+      ...(i.movedTo ? { status: "moved", movedTo: { ...i.movedTo, on: LostFoundCore.daysAgo(i.movedTo.daysAgo, now) } } : { status: "held" }),
+    }));
+    return own.concat(logged)
+      .map((i) => (moved[i.ref] ? { ...i, status: "moved", movedTo: moved[i.ref] } : i))
+      .map((i) => ({ ...i, status: gone.has(i.ref) ? "returned" : i.status || "held" }));
   }
 
   /**
