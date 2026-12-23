@@ -39,7 +39,14 @@ export class DeskStore {
     return { status: res.status, body };
   }
 
-  /** Read the shared log. Without a store, or when it can't be reached, the page uses this browser's storage. */
+  static UNSAVED = "The desk's shared log can't be reached. Nothing was saved; try again.";
+
+  /** True when this desk's shared log was asked for and didn't answer. */
+  static unreachable() {
+    return Boolean(STORE.url && !DeskStore.shared && DeskStore.trouble);
+  }
+
+  /** Read the shared log. Without a store the page uses this browser's storage; when the log can't be reached, nothing is saved. */
   static async load() {
     if (!STORE.url) return false;
     try {
@@ -55,13 +62,15 @@ export class DeskStore {
     }
   }
 
-  /** True when the staff key is right for this desk. */
+  /** Sign in with a staff key: "" when it is right for this desk, else what went wrong, in words for the page. */
   static async signIn(key) {
     DeskStore.setStaffKey(key);
     const { status } = await DeskStore.call("/staff").catch(() => ({ status: 0 }));
-    if (status !== 204) { DeskStore.setStaffKey(""); return false; }
+    if (status !== 204) DeskStore.setStaffKey("");
+    if (status === 401) return "That staff key isn't right for this desk.";
+    if (status !== 204) return "The desk's shared log can't be reached right now, so nobody can sign in. Try again in a moment.";
     await DeskStore.load();
-    return true;
+    return "";
   }
 
   /** Save one change to the shared log; on refusal, read it again so the page shows what is true. */
@@ -73,12 +82,30 @@ export class DeskStore {
       return out;
     } catch {
       await DeskStore.load();
-      return { ok: false, reason: "The desk's shared log can't be reached. Nothing was saved; try again." };
+      return { ok: false, reason: DeskStore.UNSAVED };
     }
   }
 
-  /** Staff changes need the staff key when the desk has a shared log. */
+  /** The next free ref: one past the highest so far, not the count, since demo items expire and a count would reuse a ref still in the log. */
+  static nextRef(logged) {
+    return `${DESK.prefix}-${logged.reduce((top, i) => Math.max(top, Number(i.ref.split("-").pop()) || 0), 9000) + 1}`;
+  }
+
+  /**
+   * Save a logged item. Someone else may have logged one at the same moment and taken its ref: push has then
+   * read the log again, so the item takes the next free ref and is sent again, three times at most.
+   */
+  static async pushItem(item) {
+    let out = await DeskStore.push({ op: "log", item });
+    for (let again = 0; out.taken && DeskStore.shared && again < 3; again += 1) {
+      out = await DeskStore.push({ op: "log", item: { ...item, ref: DeskStore.nextRef(DeskStore.shared.logged || []) } });
+    }
+    return out;
+  }
+
+  /** Staff changes need the shared log and the staff key, on a desk that has one: a change kept only in this browser would look saved. */
   staffProblem() {
+    if (DeskStore.unreachable()) return DeskStore.UNSAVED;
     return DeskStore.shared && !DeskStore.staffKey() ? "Staff sign in first: on the desk's page, open Staff desk and enter the staff key." : "";
   }
 
@@ -97,11 +124,6 @@ export class DeskStore {
         removeItem: (k) => memory.delete(k),
       };
     }
-  }
-
-  /** The item refs a search can return, for enums in the action schemas. */
-  static refs() {
-    return DESK.items.map((i) => i.ref);
   }
 
   read(name, fallback) {
@@ -272,26 +294,30 @@ export class DeskStore {
       return { ok: false, reason: Object.values(errors)[0], errors };
     }
     const logged = this.read("logged", []);
-    // One past the highest so far, not the count: demo items expire from the log, and a count would reuse a ref still in it.
-    const ref = `${DESK.prefix}-${logged.reduce((top, i) => Math.max(top, Number(i.ref.split("-").pop()) || 0), 9000) + 1}`;
+    const ref = DeskStore.nextRef(logged);
     const split = (text) => String(text).split(/[,;]/).map((s) => s.trim()).filter(Boolean);
-    const words = LostFoundCore.keywords(entry.description);
+    // Saved scrambled, like the built-in items: the plain answers are never stored.
+    const proofHash = LostFoundCore.hashProof({ inside: split(entry.inside), marks: split(entry.marks), brand: String(entry.brand || "").trim() });
     logged.push({
       ref,
       category: entry.category,
       colour: entry.colour,
       foundOn: this.today(),
       area: entry.area,
-      keywords: words.slice(0, 4),
+      keywords: LostFoundCore.publicWords(entry.description, proofHash),
       description: String(entry.description).trim(),
-      // Saved scrambled, like the built-in items: the plain answers are never stored.
-      proofHash: LostFoundCore.hashProof({ inside: split(entry.inside), marks: split(entry.marks), brand: String(entry.brand || "").trim() }),
+      proofHash,
       status: "held",
       ...(DeskStore.samples().includes(entry.sample) ? { sample: entry.sample } : {}),
     });
     this.write("logged", logged);
     this.provable = { ref, ok: this.canProve(logged.at(-1), { inside: split(entry.inside), marks: split(entry.marks), brand: [entry.brand] }) };
-    if (DeskStore.shared) this.saving = DeskStore.push({ op: "log", item: logged.at(-1) });
+    if (DeskStore.shared) {
+      this.saving = DeskStore.pushItem(logged.at(-1)).then((out) => {
+        if (out.ok) this.provable.ref = out.ref;
+        return out;
+      });
+    }
     return { ok: true, ref, foundOn: this.today() };
   }
 
@@ -319,7 +345,7 @@ export class DeskStore {
     const moved = this.read("moved", {});
     moved[ref] = { desk: partner.id, name: partner.name, on: this.today() };
     this.write("moved", moved);
-    if (DeskStore.shared) this.saving = DeskStore.push({ op: "move", ref, to: partner.id, name: partner.name, on: moved[ref].on });
+    if (DeskStore.shared) this.saving = DeskStore.push({ op: "move", ref, to: partner.id, on: moved[ref].on });
     return { ok: true, ref, movedTo: moved[ref] };
   }
 
@@ -333,6 +359,7 @@ export class DeskStore {
    * :return: A reason, or "".
    */
   async returnProblem(args) {
+    if (DeskStore.unreachable()) return DeskStore.UNSAVED;
     const item = this.item(args.ref);
     if (!item) return "This desk has no item with that reference.";
     if (item.status !== "held") return "This item has already been returned to its owner.";
@@ -345,13 +372,13 @@ export class DeskStore {
     return "";
   }
 
-  /** The owner's details: errors by field name. */
   /** True when this item is handed over only in person (see LostFoundCore.pickupOnly). */
   pickupOnly(ref) {
     const item = this.item(ref);
     return Boolean(item) && LostFoundCore.pickupOnly(item, DESK.opensItems);
   }
 
+  /** The owner's details: errors by field name. */
   detailErrors(method, details, ref = "") {
     const errors = {};
     if (method === "post" && this.pickupOnly(ref)) errors.method = "We could check only one detail of this item, so it is handed over in person with photo ID, never posted.";

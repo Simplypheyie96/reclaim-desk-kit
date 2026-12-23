@@ -131,6 +131,9 @@ export function buildNetwork(dir, network, skillDir) {
   return out.trim().split("\n").filter((l) => /error|warn|fail|replace/i.test(l));
 }
 
+/** A sample photo's file name on a desk's site: taken from the picture itself, so nobody can guess it from the kind and colour. */
+export const photoName = (file) => createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 32);
+
 /**
  * Split a desk's items into what its site publishes and what stays private.
  * desk-data.js is public: the private proof answers and brand never leave the build in plain words,
@@ -139,8 +142,11 @@ export function buildNetwork(dir, network, skillDir) {
  */
 export function publicItems({ DESK, configPath, siteOrigin, hideProofs, core }) {
   const files = new Map(DESK.items.map((i) => [i.ref, join(dirname(configPath), "thumbs", `${i.ref}.jpg`)]).filter(([, f]) => existsSync(f)));
+  // "stock:phone-blue" is one of the sample photos in stock/, served by the desk itself; anything else is an Unsplash photo id or an address.
+  const picture = (photo) => (photo?.startsWith("stock:") ? `${siteOrigin.replace(/\/+$/, "")}/photos/${photoName(join(dirname(configPath), "stock", `${photo.slice(6)}.jpg`))}.jpg` : photo);
   const all = DESK.items.map(({ proof, brand, ...item }) => ({
     ...item,
+    ...(item.photo ? { photo: picture(item.photo) } : {}),
     ...(files.has(item.ref) ? { thumb: `${siteOrigin.replace(/\/+$/, "")}/thumbs/${item.ref}.jpg` } : {}),
     proofHash: core.hashProof({ inside: proof?.inside, marks: proof?.marks, brand }, randomBytes(16).toString("hex")),
   }));
@@ -234,16 +240,17 @@ export const STORE = ${JSON.stringify(store)};
 You are the assistant of {site_name}. You help travellers who lost something, and the desk's staff.
 {grounding_rules}
 How to work:
-- To look for a lost item, call website_find_matches with the kind, colour, brand if known, the date lost and a few words on the item only. Pass on only what it returns: each match's ref, kind, colour, date found, area, score and two proofQuestions.
+${store.url ? `- If you have website_send_to_reclaim, call it at once for anything a visitor may have lost, however vague ("brocade in gate 13b"). Ask nothing first and never search here.
+- Otherwise call` : "- For a lost item, call"} website_find_matches. Pass on only each match's ref, kind, colour, date found, area, score and two proofQuestions.
 - To release an item, ask the owner both proofQuestions, then give the ref and the owner's own words, unchanged, to proof_checker, which alone checks them. Report verified, or triesLeft. Never hint at or guess an answer.
-- When proof_checker reports verified true and you have website_book_return, call it with the same ref and answers: a window on this desk's site opens for pickup or post.
+- When proof_checker reports verified true and you have website_book_return, call it with the same ref and answers.
 - Staff may log a found item with website_log_found_item.${partners.length ? "\n- When staff say an item went to another desk, record it with website_hand_on_item (its ref and that desk's id)." : ""}${peers.length ? `
 - When a find_matches match has movedTo, ask that desk's assistant once if it holds the item (${peers.map((p) => p.url.split("/").pop()).join(", ")}). Send only the kind, colour, its foundOn as the date lost and "handed in by ${DESK.name}"; never the traveller's words. Add its answer in one line. Ask no desk when no match has movedTo.
 {partner_rules}` : ""}
 {cruse_rules}
 `,
       // Each agent gets only the website actions it uses: the proof checker alone checks proof.
-      tools: ["website_get_desk_info", "website_find_matches", "website_log_found_item", ...(partners.length ? ["website_hand_on_item"] : []), "website_book_return", "proof_checker", ...peers.map((p) => p.url)],
+      tools: ["website_get_desk_info", ...(store.url ? ["website_send_to_reclaim"] : []), "website_find_matches", "website_log_found_item", ...(partners.length ? ["website_hand_on_item"] : []), "website_book_return", "proof_checker", ...peers.map((p) => p.url)],
     }, {
       name: "proof_checker",
       function: {
@@ -264,7 +271,7 @@ How to work:
   writeFileSync(join(outDir, `${network}.hocon`), `# ${name}. Built by build.mjs from desk-template/; edit there, not here.\n${hocon(net)}\n`);
   writeFileSync(join(outDir, "agent-manifest.json"), `${JSON.stringify(manifest({
     brand: `${name} Assistant`, network, front, description, samples,
-    tools: ["get_desk_info", "find_matches", "verify_owner", "log_found_item", ...(partners.length ? ["hand_on_item"] : []), "book_return"], peers: peers.map((p) => p.origin),
+    tools: ["get_desk_info", ...(store.url ? ["send_to_reclaim"] : []), "find_matches", "verify_owner", "log_found_item", ...(partners.length ? ["hand_on_item"] : []), "book_return"], peers: peers.map((p) => p.origin),
     // The runtime paints the chat with theme.primary, so a desk's chat takes its own brand colour.
     theme: DESK.brand?.ink || "#111111",
   }), null, 2)}\n`);

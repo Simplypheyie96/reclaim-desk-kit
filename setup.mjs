@@ -3,7 +3,7 @@
 //   node setup.mjs https://lost-property.example.org
 // Needs Node 22 or newer. Nothing is installed. Nothing leaves your computer, except that a desk on
 // Reclaim's shared log (--store) sends it the scrambled proof answers and the full descriptions, which the site never publishes.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildDesk } from "./build-desk.mjs";

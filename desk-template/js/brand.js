@@ -10,7 +10,7 @@ export class Brand {
     root.style.setProperty("--b-accent", DESK.brand.accent);
     root.style.setProperty("--b-on", DESK.brand.on);
     root.dataset.brand = DESK.brand.style;
-    root.style.setProperty("--brand-font", `"${Brand.family()}", system-ui, sans-serif`);
+    root.style.setProperty("--brand-font", `"Middle dot", "${Brand.family()}", system-ui, sans-serif`);
   }
 
   /** The desk's own typeface name, from its Google Fonts spec ("Plus+Jakarta+Sans:ital,..."). */

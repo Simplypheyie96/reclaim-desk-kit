@@ -9,6 +9,7 @@ import { Brand } from "./brand.js";
 import { DeskStore } from "./desk-store.js";
 import { PhotoReader } from "./photo-reader.js";
 import { OnDeviceRouter } from "../shared/ondevice-router.js";
+import { ConfirmAction } from "../shared/confirm-action.js";
 
 export class DeskPage {
   static STEPS = [
@@ -59,7 +60,7 @@ export class DeskPage {
     // Returns booked in the desk's own window (another tab) show up here at once.
     globalThis.addEventListener?.("storage", () => this.refresh());
     // Returns booked in another tab, or other staff's changes, reach the shared log: read it again on return.
-    globalThis.addEventListener?.("focus", async () => { if (DeskStore.shared) { await DeskStore.load(); this.refresh(); } });
+    globalThis.addEventListener?.("focus", async () => { if (STORE.url) { await DeskStore.load(); this.refresh(); } });
     this.refresh();
     this.startStaff();
   }
@@ -84,14 +85,19 @@ export class DeskPage {
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const input = this.$("#staff-key-input"), error = this.$("#staff-key-error");
-      const ok = input.value.trim() && (await DeskStore.signIn(input.value.trim()));
-      error.hidden = Boolean(ok);
-      error.textContent = ok ? "" : "That staff key isn't right for this desk.";
-      input.setAttribute("aria-invalid", ok ? "false" : "true");
-      if (ok) input.value = ""; else input.focus();
+      const key = input.value.trim(), problem = key ? await DeskStore.signIn(key) : "Enter this desk's staff key.";
+      error.hidden = !problem;
+      error.textContent = problem;
+      input.setAttribute("aria-invalid", String(Boolean(problem)));
+      if (problem) input.focus(); else input.value = "";
       show();
     });
-    this.$("#staff-demo").addEventListener("click", async () => { if (await DeskStore.signIn("demo")) { show(); this.$("#log-category").focus(); } });
+    this.$("#staff-demo").addEventListener("click", async () => {
+      const problem = await DeskStore.signIn("demo"), error = this.$("#staff-key-error");
+      error.hidden = !problem;
+      error.textContent = problem;
+      if (!problem) { show(); this.$("#log-category").focus(); }
+    });
     this.$("#staff-out").addEventListener("click", async () => { DeskStore.setStaffKey(""); this.$("#log-next").replaceChildren(); await DeskStore.load(); show(); });
     await DeskStore.load();
     show();
@@ -102,7 +108,8 @@ export class DeskPage {
     if (!result.ok || !this.store.saving) return result;
     const out = await this.store.saving;
     this.store.saving = null;
-    return out.ok ? result : { ok: false, reason: out.reason, errors: {} };
+    // A logged item can end up with another ref, when someone else took the first one at the same moment.
+    return out.ok ? { ...result, ref: out.ref || result.ref } : { ok: false, reason: out.reason, errors: {} };
   }
 
   /** The public half: open now, the desk's facts, the steps, what it asks, privacy. */
@@ -162,7 +169,8 @@ export class DeskPage {
       panel.hidden = !open;
       opener.hidden = open;
       opener.setAttribute("aria-expanded", String(open));
-      if (open) this.doc.getElementById("ns-input")?.focus?.();
+      // On a touch screen, focusing the box would bring the keyboard up over what the agent says first.
+      if (open) (globalThis.matchMedia?.("(pointer: coarse)").matches ? close : this.doc.getElementById("ns-input"))?.focus?.();
       else opener.focus?.();
     };
     opener.addEventListener("click", () => show(true));
@@ -263,7 +271,9 @@ export class DeskPage {
       button.setAttribute("aria-pressed", String(item.ref === this.selected));
       button.innerHTML = `<span class="card-icon">${Icons.svg(CATEGORIES[item.category].icon)}</span>`;
       const body = this.el("span", "card-body");
-      body.append(this.el("b", "", LostFoundCore.title(item)), this.el("small", "", `${item.area} · ${item.foundOn}`));
+      const where = this.el("small", "", `${item.area} · `);
+      where.append(this.el("span", "day", item.foundOn));
+      body.append(this.el("b", "", LostFoundCore.title(item)), where);
       button.append(body, this.el("span", "card-ref", item.ref));
       button.addEventListener("click", () => this.select(item.ref));
       li.append(button);
@@ -459,6 +469,18 @@ export class DeskPage {
     return box;
   }
 
+  /** The question before an item is handed on, from this form or from the assistant (site.js). */
+  static HAND_ON = {
+    title: "Hand this item on?",
+    sentence: "It leaves this desk for good. A search will say where it went, and that desk checks the owner's proof.",
+    confirm: "Hand it on",
+    decline: "Keep it here",
+    rows: (a) => {
+      const item = App.page?.store?.item(a.ref);
+      return [["Item", a.ref], ["What it is", item ? LostFoundCore.title(item) : ""], ["To", PARTNERS.find((p) => p.id === a.to)?.name || a.to]];
+    },
+  };
+
   /** Staff hand a held item on to another desk on the network; the record says where it went. */
   handOnForm(item) {
     const form = this.el("form", "hand-on");
@@ -478,7 +500,10 @@ export class DeskPage {
     form.append(row, error, go);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      if (select.value && !await ConfirmAction.ask({ ref: item.ref, to: select.value }, DeskPage.HAND_ON)) return;
+      go.disabled = true;
       const result = select.value ? await this.handOn(item.ref, select.value) : { ok: false, reason: "Choose the desk that now holds it." };
+      go.disabled = false;
       if (!result.ok) {
         error.textContent = result.reason;
         error.hidden = false;
@@ -491,6 +516,7 @@ export class DeskPage {
 
   /** The page's own hand-on operation; the assistant's hand_on_item calls this too. */
   async handOn(ref, to) {
+    if (!DeskStore.shared) await DeskStore.load();
     const result = await this.saved(this.store.handOn(ref, to));
     if (!result.ok) { this.refresh(); return result; }
     const box = this.$("#selected");
@@ -506,7 +532,13 @@ export class DeskPage {
     const form = event.target;
     const entry = Object.fromEntries(new FormData(form).entries());
     if (this.photo?.sample) entry.sample = this.photo.sample;
-    const result = await this.logItem(entry);
+    // One press logs one item: the button waits until this one is saved.
+    const go = this.$("#log-submit");
+    if (go.disabled) return;
+    go.disabled = true;
+    const result = await this.logItem(entry).catch(() => ({ ok: false, reason: DeskStore.UNSAVED }));
+    // After a save it waits a moment longer, so a late second press doesn't land on the emptied form.
+    setTimeout(() => { go.disabled = false; }, result.ok ? 800 : 0);
     const error = this.$("#log-error");
     for (const el of form.elements) {
       if (el.name) el.setAttribute("aria-invalid", result.errors?.[el.name] ? "true" : "false");
@@ -529,6 +561,7 @@ export class DeskPage {
 
   /** The page's own log operation; the assistant's log_found_item calls this too. */
   async logItem(entry) {
+    if (!DeskStore.shared) await DeskStore.load();
     const result = await this.saved(this.store.logItem(entry));
     if (result.ok) this.fresh = { ref: result.ref, at: performance.now() };
     this.refresh();

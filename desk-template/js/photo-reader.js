@@ -60,7 +60,8 @@ export class PhotoReader {
     const res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
       signal: AbortSignal.timeout(95000),
-      headers: { "content-type": "application/json", authorization: `Bearer ${apiKey || engine.byokKey}` },
+      // Anthropic answers a browser only when asked to, as the runtime does (llm.js).
+      headers: { "content-type": "application/json", authorization: `Bearer ${apiKey || engine.byokKey}`, ...(/^https:\/\/api\.anthropic\.com\//.test(baseUrl) ? { "anthropic-dangerous-direct-browser-access": "true" } : {}) },
       body: JSON.stringify({ model, messages: [{ role: "user", content: [{ type: "text", text: ASK }, { type: "image_url", image_url: { url: photo } }] }], response_format: { type: "json_object" } }),
     });
     if (!res.ok) throw new Error(`AI provider answered ${res.status}${/per-day/.test(await res.text().catch(() => "")) ? " daily limit" : ""}`);

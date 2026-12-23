@@ -3,6 +3,7 @@
 // inputs on the desk's own page and from a traveller's site.
 import { CATEGORIES } from "../shared/lf-core.js";
 import { PARTNERS } from "../desk-data.js";
+import { HandOff } from "./hand-off.js";
 
 const REF = {
   type: "string",
@@ -51,6 +52,22 @@ export class DeskActions {
         },
       },
       execute: (args) => store().find(args),
+    };
+  }
+
+  /** Read: hand a visitor's search to Reclaim. Only on the desk's own page, so Reclaim's own agent never gets it. */
+  static toReclaim() {
+    return {
+      name: "send_to_reclaim",
+      description: "Show the visitor on this desk's own page a button that opens Reclaim, which searches this desk and every other desk on their trip. Call it as soon as the visitor names anything they may have lost, however short or unclear their words: do not ask what it is, whether it is lost or found, or for more detail. Reclaim asks for those. Not for a question about this desk, or for staff who say they are logging or handing on an item. Changes nothing and sends nothing.",
+      effect: "read",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["words"],
+        properties: { words: { type: "string", maxLength: 200, description: "The visitor's own words about the item, unchanged." } },
+      },
+      execute: (args) => HandOff.show(args.words),
     };
   }
 

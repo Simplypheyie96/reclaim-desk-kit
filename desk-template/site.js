@@ -3,14 +3,14 @@
 // browser with built-in AI. The page keeps working when the assistant cannot load.
 import { OnDeviceRouter } from "./shared/ondevice-router.js";
 import { RuntimeIcons } from "./shared/runtime-icons.js";
-import { App } from "./js/app.js";
-import { DESK, PARTNERS, TRAVELLER_ORIGINS } from "./desk-data.js";
+import { App, DeskPage } from "./js/app.js";
+import { HandOff } from "./js/hand-off.js";
+import { DESK, PARTNERS, STORE } from "./desk-data.js";
 import { ConfirmAction } from "./shared/confirm-action.js";
 import { ConsentCard } from "./shared/consent-card.js";
-import { LostFoundCore } from "./shared/lf-core.js";
 
 export class AssistantMount {
-  static GREETING = `Ask me about ${DESK.name}: opening hours, where to collect, posting. Staff can log a newly found item here${PARTNERS.length ? ", or hand one on to another desk" : ""}. Lost something? Reclaim searches every desk on your trip at once.`;
+  static GREETING = `Ask me about ${DESK.name}: opening hours, where to collect, posting. Staff can log a newly found item here${PARTNERS.length ? ", or hand one on to another desk" : ""}.${STORE.url ? " Lost something? Reclaim searches every desk on your trip at once." : ""}`;
 
   /** Words a traveller uses about something they lost, and words staff use when logging a find. */
   static LOST = /\b(lost|lose|losing|left (?:my|it|behind)|forgot|missing|can'?t find|cannot find|misplaced|is (?:it|my) .* there)\b/i;
@@ -20,21 +20,18 @@ export class AssistantMount {
   /** A question about the desk itself stays here, even when it names an item. */
   static ASKING = /^(what|when|where|how|do|does|can|could|are|is there|which|who|why)\b/i;
 
-  static title(ref) {
-    const item = App.page?.store?.item(ref);
-    return item ? LostFoundCore.title(item) : "";
-  }
-
   /** True when this message is a traveller's search, which belongs on Reclaim. */
   static isSearch(text) {
     if (!text || AssistantMount.STAFF.test(text)) return false;
-    if (AssistantMount.LOST.test(text)) return true;
+    // "How long do you keep lost items?" is about the desk; "where is my lost bag?" is a search.
+    if (AssistantMount.LOST.test(text) && (!AssistantMount.ASKING.test(text) || /\b(my|i)\b/i.test(text))) return true;
     return AssistantMount.ITEM.test(text) && !AssistantMount.ASKING.test(text) && text.split(/\s+/).length <= 10;
   }
 
   /**
    * A traveller's search belongs on Reclaim, which asks every desk on the trip, so this chat
    * hands it over instead of searching one desk. Questions about the desk and staff jobs stay.
+   * These words only save a wait: what they miss ("brocade in gate 13b"), the desk's agent hands over (send_to_reclaim).
    */
   static handOff() {
     const input = document.querySelector("#ns-input"), send = document.querySelector("#ns-send"), msgs = document.querySelector("#ns-msgs");
@@ -47,7 +44,7 @@ export class AssistantMount {
       input.value = "";
       const said = document.createElement("div");
       said.className = "ns-msg user"; said.textContent = text;
-      msgs.append(said, AssistantMount.card(text));
+      msgs.append(said, HandOff.card(text));
       msgs.scrollTop = msgs.scrollHeight;
     };
     send.addEventListener("click", intercept, true);
@@ -60,24 +57,10 @@ export class AssistantMount {
         const labels = [...form.querySelectorAll(".ns-w-label")].map((l) => l.textContent).join(" ");
         if (!/date lost|lost on|lostOn|when (?:was it|did you) lose/i.test(labels)) continue;
         const card = form.closest(".ns-widget") || form;
-        card.replaceWith(AssistantMount.card(AssistantMount.last || ""));
+        card.replaceWith(HandOff.card(AssistantMount.last || ""));
       }
     }).observe(msgs, { childList: true, subtree: true });
   }
-
-  /** The hand-off: one line and a link that opens Reclaim's search with the visitor's words. */
-  static card(text) {
-      const reply = document.createElement("div");
-      reply.className = "ns-msg bot handoff";
-      reply.append(`Reclaim searches ${DESK.name} and every other desk on your trip in one go, and only you can claim what it finds.`);
-      const go = document.createElement("a");
-      go.className = "btn btn-primary handoff-go";
-      go.href = `${TRAVELLER_ORIGINS[0]}/search.html${text ? `?q=${encodeURIComponent(text.slice(0, 200))}` : ""}`;
-      go.textContent = "Search every desk with Reclaim";
-      reply.append(go);
-      return reply;
-  }
-
 
   static async start() {
     const status = document.querySelector("#assistant-status");
@@ -93,17 +76,10 @@ export class AssistantMount {
       // A desk that handed an item on may ask that desk: the card names it and the whole question. It passes on no other facts.
       ConsentCard.install(booted.engine, []);
       // Handing an item on can't be undone, so staff see the item and the desk before it happens.
-      ConfirmAction.install(booted.engine, {
-        hand_on_item: {
-          title: "Hand this item on?",
-          sentence: "It leaves this desk for good. A search will say where it went, and that desk checks the owner's proof.",
-          confirm: "Hand it on",
-          decline: "Keep it here",
-          rows: (a) => [["Item", a.ref], ["What it is", AssistantMount.title(a.ref)], ["To", PARTNERS.find((p) => p.id === a.to)?.name || a.to]],
-        },
-      });
+      ConfirmAction.install(booted.engine, { hand_on_item: DeskPage.HAND_ON });
       AssistantMount.fitPanel();
-      AssistantMount.handOff();
+      if (STORE.url) AssistantMount.handOff(); // a desk on Reclaim's network; a new kit desk isn't searched there yet
+      OnDeviceRouter.sendOnce(); // after handOff, which takes a search before it is sent
       const ready = booted.engine.publisherFundedLLM || booted.engine.mockLLM
         || (booted.engine.byokKey && booted.engine.byokKey !== "demo");
       const ownKey = booted.engine.byokKey && booted.engine.byokKey !== "demo";
@@ -116,7 +92,7 @@ export class AssistantMount {
       globalThis.addEventListener("reclaim:ai-route", (event) => {
         if (!ownKey) status.textContent = OnDeviceRouter.STATUS[event.detail];
       });
-      if (ready) AssistantMount.greet();
+      AssistantMount.greet(ready);
       return booted.engine;
     } catch (error) {
       status.textContent = "Couldn't load. The page still works.";
@@ -136,14 +112,15 @@ export class AssistantMount {
     }
   }
 
-  static greet() {
+  /** The desk's own opening line. Without an AI yet, the runtime's steps for connecting one stay under it. */
+  static greet(ready) {
     const first = document.querySelector("#ns-msgs .ns-msg.bot");
-    if (first) first.textContent = AssistantMount.GREETING;
+    if (!first) return;
+    const steps = ready ? -1 : first.textContent.indexOf("To start,");
+    first.textContent = AssistantMount.GREETING + (steps > 0 ? `\n\n${first.textContent.slice(steps).replace(/ {2,}/g, " ")}` : "");
   }
 }
 
-// App.page must exist before the actions run; importing it here keeps one page state.
-void App;
 if (typeof window !== "undefined") {
   RuntimeIcons.watch();
   await AssistantMount.start();

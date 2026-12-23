@@ -182,7 +182,7 @@ export class ReturnWindow {
 
   static async submit(state, event) {
     event.preventDefault();
-    if (state.done) return;
+    if (state.done || state.busy) return;
     const form = state.form;
     const method = form.elements.method.value;
     const details = {
@@ -210,6 +210,9 @@ export class ReturnWindow {
       first.focus();
       return;
     }
+    // One booking per window: a second press while this one is saved does nothing.
+    state.busy = true;
+    form.querySelector('[type="submit"]').disabled = form.querySelector("#rw-cancel").disabled = true;
     // Check the proof once more: another tab, or another visitor, may have booked this item meanwhile.
     await DeskStore.load();
     const problem = await state.store.returnProblem(state.request);
@@ -225,7 +228,6 @@ export class ReturnWindow {
         return;
       }
       done.reference = out.reference;
-
     }
     // The fictional desks' own items stay on the shelf so the next visitor can claim them too.
     const shelf = DESK.items.some((i) => i.ref === state.request.ref) ? " This desk is fictional, so the item stays on the shelf for the next visitor." : "";
@@ -238,7 +240,7 @@ export class ReturnWindow {
   }
 
   static cancel(state) {
-    if (state.done) return;
+    if (state.done || state.busy) return; // a booking being saved can't be called off halfway
     ReturnWindow.finish(state, "Cancelled", `Nothing was booked. This window closes now, and ${state.caller} carries on.`, {
       ok: false,
       reason: "The owner cancelled in the desk's window. Nothing was booked.",

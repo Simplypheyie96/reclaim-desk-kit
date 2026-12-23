@@ -1,5 +1,7 @@
 /* A desk's own site: one light template, each desk's fictional brand on top (js/brand.js
    sets --b-ink, --b-accent, --b-on and data-brand from desks/<id>.js). */
+/* Some brand typefaces (Overpass) set the dot in "Closed · opens 07:00" tight against the next word, so it comes from a system font. */
+@font-face { font-family: "Middle dot"; src: local("Helvetica"), local("Arial"), local("Roboto"); unicode-range: U+B7; }
 :root {
   --b-ink: #111111;
   --b-accent: #111111;
@@ -114,6 +116,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .row + .row { border-top: 1px solid var(--line); }
 .row-main { min-width: 0; }
 .row-title { font-weight: 500; overflow-wrap: anywhere; }
+.day { white-space: nowrap; }
 .row-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .tag { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; background: #e7f6ec; color: var(--good); font: 500 12px/1 var(--mono); white-space: nowrap; }
 
@@ -179,7 +182,7 @@ input::placeholder, textarea::placeholder { color: #6b717c; }
 .panel .panel-title h2 { margin: 0; font: 600 16px/1.2 var(--font); letter-spacing: 0; color: inherit; text-align: left; }
 #agent-app .ns-settings-body select:not([hidden]) { padding-right: 44px; text-overflow: ellipsis; }
 #agent-app .rc-remove-key:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; }
-#assistant-status { overflow: hidden; font-size: 13px; line-height: 1.3; opacity: .8; text-overflow: ellipsis; white-space: nowrap; }
+#assistant-status { font-size: 13px; line-height: 1.3; opacity: .8; }
 .panel-head :focus-visible { outline-color: #fff; }
 .head-btn { flex: none; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: #fff; font: 500 14px/1 var(--font); cursor: pointer; transition: background-color 150ms; }
 .head-btn:hover, .icon-btn:hover { background: rgba(255, 255, 255, .14); }
@@ -453,6 +456,7 @@ h1, h2 { font-family: var(--head); text-wrap: balance; }
   .l-service .s-hero h1 { font-size: 46px; }
   .l-service .s-doc { grid-template-columns: 1fr; gap: 40px; padding: 0 16px 64px; }
   .l-service .s-visit { position: relative; margin-top: -24px; }
+  .l-service .s-visit .facts { order: 1; } /* the main button comes first, clear of the desk agent's button on a phone */
   .l-service .s-body { gap: 40px; }
   .l-board .b-hero { grid-template-columns: 1fr; gap: 40px; padding: 48px 16px; }
   .l-board .b-intro h1 { font-size: 44px; }
@@ -495,6 +499,8 @@ h1, h2 { font-family: var(--head); text-wrap: balance; }
   .l-concierge .c-letter { gap: 48px; padding: 56px 16px; }
   .l-concierge .c-letter section + section { padding-top: 48px; }
   .l-concierge h2 { font-size: 34px; text-align: left; }
+  /* One column: text runs to the edge of it. */
+  .l-concierge .lead, .l-concierge .c-intro .facts, .l-board .lead, .l-help .h-hero-in, .l-help .h-hero .lead, .l-service .lead, .l-service .s-body, .l-ticket .steps p { max-width: none; }
 }
 /* The smallest phones (320-374px): the logo, the desk's name and the Travellers/Staff switch only fit a little tighter.
    A name that still can't fit wraps onto two lines instead of running under the switch ("Meridian Rail" at 320px). */
@@ -512,6 +518,12 @@ h1, h2 { font-family: var(--head); text-wrap: balance; }
   .grid-2, .choice { grid-template-columns: 1fr; }
   .launch { right: 16px; bottom: 16px; }
   .panel { inset: 0; width: 100%; height: 100%; border-radius: 0; }
+  /* With iPhone Safari's toolbar shrunk, a tap in the strip it slides back into (about 108px) never reaches the page,
+     so the chat button and the message box stay above it. */
+  @supports (-webkit-touch-callout: none) {
+    .launch { top: calc(100svh - 68px); bottom: auto; }
+    .panel { box-sizing: border-box; padding-bottom: calc(100dvh - 100svh); }
+  }
   .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
   .l-service .s-body h2, .l-board h2 { font-size: 26px; }
   .l-board .board { padding: 4px 20px; }

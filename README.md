@@ -56,7 +56,7 @@ Passed an item on to another desk on the network, such as the airport where a fl
 ## How to test
 
 1. Run `node setup.mjs http://127.0.0.1:8099`.
-2. Serve the `site/` folder at that address, for example with any local static server on port 8099.
+2. Serve the `site/` folder at that address with a server that reads its `_headers` file, for example `npx wrangler@4 pages dev site --ip 127.0.0.1 --port 8099`. A plain static server skips those headers, and the check in step 3 then fails.
 3. Run `node skill/scripts/check_partner.mjs http://127.0.0.1:8099/<your network name> --origin <Reclaim's address>`. It checks that your network can be read by Reclaim's site and lists anything to fix. Use the same command with your real address once you are live.
 
 ## Folder

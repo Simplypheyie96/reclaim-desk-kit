@@ -272,10 +272,11 @@ Answer with JSON only: {"action":"reply","text":"..."} to answer the user, or {"
     "nvidia/nemotron-3.5-super-vl:free",
     "z-ai/glm-5.3:free",
     "recursive/flint-v1.1:free",
+    "particle-ai/particle-1:free",
   ];
 
   /** The ones that can also read a picture: a call with a picture is handed only to these. */
-  static FREE_SEEING = [...OnDeviceRouter.FREE_FALLBACKS.slice(0, 3), "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"];
+  static FREE_SEEING = [...OnDeviceRouter.FREE_FALLBACKS.slice(0, 3), "particle-ai/particle-1:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"];
 
   static busy(res) { return [429, 502, 503, 504].includes(res.status); }
 
@@ -440,6 +441,38 @@ Answer with JSON only: {"action":"reply","text":"..."} to answer the user, or {"
     };
     new MutationObserver(fix).observe(msgs, { childList: true, subtree: true, characterData: true });
     fix();
+  }
+
+  /**
+   * One press sends a message once. The runtime reads the provider's model list before it takes a message, and until
+   * then the words stay in the box with Send still on, so a second press sent them again. This holds Send, and says
+   * so, until the message is in the chat or the runtime asks for something else.
+   */
+  static sendOnce(root = document) {
+    const app = root.querySelector("#agent-app"), input = root.querySelector("#ns-input"), send = root.querySelector("#ns-send");
+    if (!app || !input || !send) return;
+    let held = false;
+    const press = (event) => {
+      if (held) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+      if (!input.value.trim() || send.classList.contains("ns-send-steering")) return;
+      held = true;
+      send.disabled = true;
+      send.textContent = "Sending…";
+      const release = () => {
+        watch.disconnect();
+        clearTimeout(late);
+        held = false;
+        send.disabled = false;
+        if (send.textContent === "Sending…") send.textContent = "Send";
+      };
+      const watch = new MutationObserver(release);
+      const late = setTimeout(release, 30000);
+      // After this press has been handled: a new message or a warning in the chat, or the settings opening.
+      watch.observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["open"] });
+      watch.takeRecords();
+    };
+    send.addEventListener("click", press, true);
+    input.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) press(event); }, true);
   }
 
   /** Answer runtime calls to ON_DEVICE_BASE; pass every other request through. */

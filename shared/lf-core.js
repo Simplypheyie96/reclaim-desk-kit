@@ -177,6 +177,13 @@ export class LostFoundCore {
     return LostFoundCore.words(text).filter((w) => w.length > 1 && !FILLER.has(w));
   }
 
+  /** The words of a logged item's description a search may show: never one that is part of a proof answer (its brand, a mark, what was inside). */
+  static publicWords(description, proofHash) {
+    const secret = new Set([...proofHash.inside, ...proofHash.marks, ...proofHash.brand].flat());
+    const common = new Set(LostFoundCore.commonWords());
+    return LostFoundCore.keywords(description).filter((w) => common.has(w) || !secret.has(LostFoundCore.hashWord(proofHash.salt, w))).slice(0, 4);
+  }
+
   /** The common answer words, written the way words() writes them. */
   static commonWords() {
     return (LostFoundCore._common ||= [...new Set(COMMON_ANSWER_WORDS.flatMap((w) => LostFoundCore.words(w)))]);
