@@ -10,7 +10,7 @@ A traveller tells their agent what they lost. The agent asks the desks on their 
 
 ## What it shares
 
-With any site, when asked: your desk's name, place and hours, and for each possible match the kind of item, its colour, the date found and the area. Nothing else.
+With any site, when asked: your desk's name, place and hours, and for each possible match the kind of item, its colour, the date found, the area, a few plain features and a blurred photo. Nothing else.
 
 With Reclaim only (its address is fixed in `setup.mjs`): checking an owner's answers, and booking a return.
 
@@ -23,7 +23,7 @@ You need Node 22 or newer on one computer. Nothing is installed.
 1. Open `desk.config.js` and change every value to match your desk. Each field has a comment.
 2. Run `node setup.mjs https://your-desk.example` with the address where the site will live. It builds a `site/` folder and prints what to do next.
 3. Upload the contents of `site/` to any static HTTPS host (Netlify, Cloudflare Pages, GitHub Pages, your own server). The site must sit at the top of its own address, not in a folder.
-4. Ask to join with the [join form](https://reclaim-ex7.pages.dev/join#ask): your network URL, which `setup.mjs` prints (for example `https://your-desk.example/lakeside_ferry_terminal_lost_property`), and your origin. Joining isn't automatic yet: Reclaim adds your desk by hand.
+4. Ask to join with the [join form](https://reclaim-ex7.pages.dev/join#ask): your site's address, for example `https://your-desk.example`. Reclaim checks that your site is live there, so upload it first. Joining isn't automatic yet: Reclaim adds your desk by hand.
 5. Reclaim sends you three things: your desk id, the shared log's address and your staff key (privately, by email). Build again with all three, then upload `site/` again:
    `node setup.mjs https://your-desk.example --store <address> --desk <id> --key <staff key>`
    This also sends your items' full descriptions and their proof answers, scrambled, to the shared log. Your site publishes neither: the log gives them only to an item's proven owner and to your staff. Run it again whenever you change the items in `desk.config.js`.
@@ -34,7 +34,7 @@ Your site is static, so on its own it has nowhere to keep what staff log during 
 
 - **With the shared log**, what staff log or hand on, and the returns owners book, are kept there, and every traveller's agent sees them at once. It also checks every owner's answers: three tries per person for each item, and ten a day from everyone for an item staff log, then the owner claims it at your desk.
 - **Without it**, items logged at the Staff desk stay in the browser that logged them. Travellers' agents run in their own browsers, so they find only the items listed in `desk.config.js` (with `movedTo` for one handed on). No one can prove an item online, so owners claim items at your desk with photo ID.
-- **The staff key** signs staff in on your site's Staff desk. It lets them log items, hand them on and see booked returns with owners' names. Without the key, the Staff desk shows only how many items the desk holds; the list and the log form open once staff sign in. Anyone can also try it as labelled demo staff: what they log is sample data, removed after a day. Keep the key like a password; ask Reclaim for a new one if it leaks.
+- **The staff key** signs staff in on your site's Staff desk. It lets them log items, hand them on and see booked returns with owners' names. Without the key, the Staff desk shows only how many items the desk holds; the list and the log form open once staff sign in. Keep the key like a password; ask Reclaim for a new one if it leaks.
 
 ## Hosting without `_headers`
 

@@ -12,10 +12,16 @@ import { OnDeviceRouter } from "../shared/ondevice-router.js";
 import { ConfirmAction } from "../shared/confirm-action.js";
 
 export class DeskPage {
+  /** Without the shared log nobody can prove an item online, so the desk checks it in person. */
   static STEPS = [
     ["search", "Describe it on Reclaim", "One sentence: what it is, where and when."],
-    ["shield-check", "Prove it's yours", "Answer two of our questions. \"I don't know\" is free."],
-    ["store-2", "Collect or have it posted", "Choose pickup or post in our own booking window."],
+    ...(STORE.url ? [
+      ["shield-check", "Prove it's yours", "Answer our questions about it. \"I don't know\" is free."],
+      ["store-2", "Collect or have it posted", "Choose pickup or post in our own booking window."],
+    ] : [
+      ["shield-check", "Prove it's yours", "Come to the desk with photo ID and tell us what only its owner would know."],
+      ["store-2", "Take it home", "We hand it over once your answers fit."],
+    ]),
   ];
 
   constructor(doc, store) {
@@ -44,13 +50,17 @@ export class DeskPage {
     this.fillSelect("#log-category", Object.entries(CATEGORIES).map(([k, v]) => [k, v.label]), "Choose");
     this.fillSelect("#log-colour", Object.keys(COLOURS).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), "Choose");
     this.fillSelect("#log-area", DESK.areas.map((a) => [a, a]), "Choose");
-    // Staff see the question the owner will be asked, so what they write answers it.
-    const inside = this.$("#log-inside"), usual = inside.placeholder;
-    this.$("#log-category").addEventListener("change", (event) => {
-      const kind = CATEGORIES[event.target.value];
-      inside.placeholder = kind && (!kind.sealed || DESK.opensItems) ? kind.inside : usual;
-    });
-    this.$("#log-form").addEventListener("reset", () => { inside.placeholder = usual; this.$("#log-photo").hidden = true; this.clearPhoto(); });
+    // The field is named after the question the owner will be asked, so what staff write answers it.
+    const inside = this.$("#log-inside"), hint = inside.placeholder, named = this.$("#log-inside-name"), usual = named.textContent;
+    const ask = (kind) => {
+      const asked = !kind?.sealed || DESK.opensItems, own = kind && asked;
+      // A desk that never opens a bag or wallet can't say what is inside, and never asks its owner.
+      this.$("#log-inside-row").hidden = inside.disabled = !asked;
+      named.textContent = own ? `Private: ${kind.inside[0].toLowerCase()}${kind.inside.slice(1)}` : usual;
+      inside.placeholder = own ? "" : hint;
+    };
+    this.$("#log-category").addEventListener("change", (event) => ask(CATEGORIES[event.target.value]));
+    this.$("#log-form").addEventListener("reset", () => { ask(); this.$("#log-photo").hidden = true; this.clearPhoto(); });
     for (const id of ["#log-category", "#log-colour"]) this.$(id).addEventListener("change", () => this.samplePhoto());
     this.$("#log-submit").innerHTML = `${Icons.svg("add")}<span>Add to the log</span>`;
     this.$("#log-form").addEventListener("submit", (event) => this.submitLog(event));
@@ -60,7 +70,7 @@ export class DeskPage {
     // Returns booked in the desk's own window (another tab) show up here at once.
     globalThis.addEventListener?.("storage", () => this.refresh());
     // Returns booked in another tab, or other staff's changes, reach the shared log: read it again on return.
-    globalThis.addEventListener?.("focus", async () => { if (STORE.url) { await DeskStore.load(); this.refresh(); } });
+    globalThis.addEventListener?.("focus", async () => { if (STORE.url) { await DeskStore.load(); this.showStaff?.(); } });
     this.refresh();
     this.startStaff();
   }
@@ -68,18 +78,19 @@ export class DeskPage {
   /** Read the shared log, then show it; staff sign in with the desk's key to change it. */
   async startStaff() {
     const form = this.$("#staff-key"), on = this.$("#staff-on"), locked = this.$("#staff-locked");
-    const show = () => {
+    // Run again on every return to the tab, so a shared log that was down shows its sign-in once it is back.
+    const show = this.showStaff = () => {
       const shared = Boolean(DeskStore.shared), staff = shared && Boolean(DeskStore.staffKey()), demo = staff && DeskStore.staffKey() === "demo";
       form.hidden = !shared || staff;
       locked.hidden = !shared || staff;
       // The held list and the log form are staff's: with a shared log, nobody else sees them.
       this.$("#staff-grid").hidden = Boolean(STORE.url) && !staff;
-      on.hidden = !(staff || DeskStore.trouble);
+      on.hidden = Boolean(STORE.url) && !(staff || DeskStore.trouble);
       on.dataset.demo = String(demo);
       this.$("#staff-demo").hidden = Boolean(DeskStore.shared?.noDemo);
       this.$("#staff-out").hidden = !staff;
       this.$("#staff-on-text").textContent = DeskStore.trouble
-        || (demo ? "Demo staff, sample data. What you log shows up in Reclaim searches and is removed after a day." : "Signed in as staff. Changes save to the desk's shared log.");
+        || (!STORE.url ? "This desk has no shared log yet, so items you log here stay in this browser and no traveller can find them." : demo ? "Demo staff, sample data. What you log shows up in Reclaim searches and is removed after a day." : "Signed in as staff. Changes save to the desk's shared log.");
       this.refresh();
     };
     form.addEventListener("submit", async (event) => {
@@ -96,7 +107,7 @@ export class DeskPage {
       const problem = await DeskStore.signIn("demo"), error = this.$("#staff-key-error");
       error.hidden = !problem;
       error.textContent = problem;
-      if (!problem) { show(); this.$("#log-category").focus(); }
+      if (!problem) { this.$("#staff-key-input").setAttribute("aria-invalid", "false"); show(); this.$("#log-category").focus(); }
     });
     this.$("#staff-out").addEventListener("click", async () => { DeskStore.setStaffKey(""); this.$("#log-next").replaceChildren(); await DeskStore.load(); show(); });
     await DeskStore.load();
@@ -142,9 +153,9 @@ export class DeskPage {
       this.$("#proof-asks").append(li);
     }
     const privacy = [
-      ["eye-off", "Other sites see only the kind, colour, day and area of what we hold."],
+      ["eye-off", "Other sites see only the kind, colour, day, area and a few plain features of what we hold."],
       ["lock", "Photos stay blurred until you prove it's yours."],
-      ["shield-check", "We release it after two right answers. \"I don't know\" costs nothing; three wrong tries and you collect it in person with photo ID."],
+      ["shield-check", STORE.url ? "We release it once your answers match our record. \"I don't know\" costs nothing; three wrong tries and you collect it in person with photo ID." : "We release it only in person, once your answers match our record."],
     ];
     for (const [icon, text] of privacy) {
       const li = this.el("li");
@@ -198,7 +209,7 @@ export class DeskPage {
     const items = this.store.items();
     const held = items.filter((i) => i.status === "held");
     const moved = items.filter((i) => i.status === "moved").length, returned = items.filter((i) => i.status === "returned").length;
-    this.$("#field-count").textContent = [`${held.length} held`, moved && `${moved} handed on`, `${returned} returned`].filter(Boolean).join(" · ");
+    this.$("#field-count").textContent = [`${held.length} held`, moved && `${moved} handed on`, returned && `${returned} returned`].filter(Boolean).join(" · ");
     this.renderHeld(held);
     this.offerSamples();
     this.renderReturns();
@@ -212,11 +223,11 @@ export class DeskPage {
     const list = this.$("#recent");
     list.replaceChildren();
     const ago = (n) => (n === 0 ? "Today" : n === 1 ? "Yesterday" : `${n} days ago`);
-    for (const item of held.filter((i) => i.thumb).sort((a, b) => a.daysAgo - b.daysAgo).slice(0, 5)) {
+    for (const item of held.filter((i) => i.thumb).sort((a, b) => b.foundOn.localeCompare(a.foundOn)).slice(0, 5)) {
       const li = this.el("li");
       li.innerHTML = `<span class="ph"><img alt="" loading="lazy" src="${item.thumb}"></span>`;
       const text = this.el("span");
-      text.append(this.el("b", "", CATEGORIES[item.category].label), this.el("small", "", `${ago(item.daysAgo)} · ${item.area}`));
+      text.append(this.el("b", "", CATEGORIES[item.category].label), this.el("small", "", `${ago(LostFoundCore.daysBetween(item.foundOn, this.store.today()))} · ${item.area}`));
       li.append(text);
       list.append(li);
     }
@@ -272,10 +283,15 @@ export class DeskPage {
       button.innerHTML = `<span class="card-icon">${Icons.svg(CATEGORIES[item.category].icon)}</span>`;
       const body = this.el("span", "card-body");
       const where = this.el("small", "", `${item.area} · `);
-      where.append(this.el("span", "day", item.foundOn));
+      where.append(this.el("span", "day", Brand.when(item.foundOn)));
       body.append(this.el("b", "", LostFoundCore.title(item)), where);
       button.append(body, this.el("span", "card-ref", item.ref));
-      button.addEventListener("click", () => this.select(item.ref));
+      // The record opens under the list, often below the edge of the screen, so it is brought into view.
+      button.addEventListener("click", () => {
+        this.select(item.ref);
+        const box = this.$("#selected");
+        if (this.selected) box.scrollIntoView({ block: box.offsetHeight > innerHeight * 0.7 ? "start" : "nearest", behavior: "smooth" });
+      });
       li.append(button);
       list.append(li);
     }
@@ -315,9 +331,8 @@ export class DeskPage {
     head.append(this.el("h3", "", LostFoundCore.title(item)), this.el("span", "card-ref", item.ref));
     const list = this.el("dl", "facts");
     this.facts(list, [
-      ["Found", `${item.foundOn}, ${item.area}`],
+      ["Found", `${Brand.when(item.foundOn)}, ${item.area}`],
       ["Private details", "Held scrambled: the desk can check them but not read them"],
-      ["Wrong proofs", `${this.store.triesUsed(ref)} of 3`],
     ]);
     if (item.photo?.startsWith("http")) {
       const img = this.el("img", "record-photo");
@@ -325,7 +340,8 @@ export class DeskPage {
       box.append(head, img, list);
     } else box.append(head, list);
     if (DeskStore.staffKey() === "demo" && this.store.isLogged(ref) && this.fresh?.ref !== ref) box.append(this.findIt(item));
-    if (PARTNERS.length) box.append(this.handOnForm(item));
+    // Demo staff can hand on only what demo staff logged (the shared log refuses the rest).
+    if (PARTNERS.length && (DeskStore.staffKey() !== "demo" || this.store.isLogged(ref))) box.append(this.handOnForm(item));
     this.renderHeld(this.store.items().filter((i) => i.status === "held"));
   }
 
@@ -351,7 +367,7 @@ export class DeskPage {
     pick.addEventListener("click", () => file.click());
     file.addEventListener("change", () => { const f = file.files[0]; file.value = ""; if (f) this.usePhoto(f); });
     this.photoPick = this.el("div", "photo-pick");
-    this.photoPick.append(pick, file, this.el("p", "photo-note", "Your own AI reads the photo and fills in the form for you to check. The photo isn't kept."));
+    this.photoPick.append(pick, file, this.el("p", "photo-note", "The AI you connect reads the photo and fills in the form for you to check. The photo isn't kept."));
     this.photoState = this.el("div", "photo-state");
     this.photoState.setAttribute("aria-live", "polite");
     this.photoState.hidden = true;
@@ -411,7 +427,7 @@ export class DeskPage {
     }
     if (this.photo !== photo) return;
     if (!this.engine || OnDeviceRouter.stateOf(this.engine) === "none") {
-      show("Reading a photo needs your own AI. Connect one in the assistant, then try again, or fill in the form yourself.", ["Connect an AI", () => { this.showAssistant(true); const set = this.doc.querySelector(".ns-settings"); if (set) set.open = true; }], again, other);
+      show("Reading a photo needs your own AI key. Connect one in the assistant, then try again, or fill in the form yourself.", ["Connect an AI key", () => { this.showAssistant(true); const set = this.doc.querySelector(".ns-settings"); if (set) set.open = true; }], again, other);
       return;
     }
     show("Your AI is reading the photo…");
@@ -423,7 +439,7 @@ export class DeskPage {
       if (this.photo !== photo) return;
       if (!seen.category) { show("Your AI couldn't tell what this is. Try a closer photo, or fill in the form yourself.", other); return; }
       this.fillFrom(seen);
-      const left = [!seen.marks && "a mark only the owner would know", !seen.inside && "something inside or with it", "where it was found"].filter(Boolean);
+      const left = [!seen.marks && "a mark only the owner would know", !seen.inside && LostFoundCore.asksInside(seen.category, DESK.opensItems) && "something inside or with it", "where it was found"].filter(Boolean);
       show(`Filled in from the photo. Check each field, then add ${left.length > 1 ? `${left.slice(0, -1).join(", ")} and ` : ""}${left.at(-1)}.`, other);
     } catch (error) {
       if (this.photo === photo) show(PhotoReader.why(error), again, other);
@@ -460,8 +476,9 @@ export class DeskPage {
     }
     const noun = item.category === "clothing" ? "piece of clothing" : CATEGORIES[item.category].label.toLowerCase().split(" or ")[0];
     const lost = `${/s$/.test(noun) ? "" : /^[aeiou]/.test(item.colour) ? "an " : "a "}${item.colour} ${noun}`;
+    const age = LostFoundCore.daysBetween(item.foundOn, this.store.today()), day = age < 1 ? "today" : age === 1 ? "yesterday" : `${age} days ago`;
     const go = this.el("a", "btn btn-primary btn-block");
-    go.href = `${TRAVELLER_ORIGINS[0]}/search.html?q=${encodeURIComponent(`I lost ${lost} today at ${DESK.name} (${item.area.replaceAll(",", "")})`.slice(0, 200))}`;
+    go.href = `${TRAVELLER_ORIGINS[0]}/search.html?q=${encodeURIComponent(`I lost ${lost} ${day} at ${DESK.name} (${item.area.replaceAll(",", "")})`.slice(0, 200))}`;
     go.target = "_blank";
     go.rel = "noopener";
     go.innerHTML = `<span>Find it on Reclaim</span>${Icons.svg("arrow-right")}`;
@@ -521,7 +538,7 @@ export class DeskPage {
     if (!result.ok) { this.refresh(); return result; }
     const box = this.$("#selected");
     if (this.selected === ref) {
-      box.querySelector(".hand-on")?.replaceWith(this.el("p", "hand-on-done", `Handed to ${result.movedTo.name} on ${result.movedTo.on}. A search here now says they have it.`));
+      box.querySelector(".hand-on")?.replaceWith(this.el("p", "hand-on-done", `Handed to ${result.movedTo.name} on ${Brand.when(result.movedTo.on)}. A search here now says they have it.`));
     }
     this.refresh();
     return result;
@@ -544,9 +561,12 @@ export class DeskPage {
       if (el.name) el.setAttribute("aria-invalid", result.errors?.[el.name] ? "true" : "false");
     }
     if (!result.ok) {
+      // Said under the field it is about, which on a phone can be a screen away from the button.
+      const field = form.elements[Object.keys(result.errors || {})[0]];
+      if (field) field.closest(".field-row").append(error); else go.before(error);
       error.textContent = result.reason;
       error.hidden = false;
-      form.elements[Object.keys(result.errors || {})[0]]?.focus();
+      field?.focus();
       return;
     }
     error.hidden = true;
@@ -583,7 +603,7 @@ export class DeskPage {
       const row = this.el("li", "row");
       row.innerHTML = `<span class="chip-icon">${Icons.svg(r.method === "pickup" ? "store-2" : "truck")}</span>`;
       const main = this.el("div", "row-main");
-      main.append(this.el("div", "row-title", r.name ? `${r.ref} · ${r.name}` : r.ref), this.el("div", "row-sub", !r.method ? "Booked. Staff sign in to see who and when." : r.method === "pickup" ? `Pickup ${r.slot}` : "Post"));
+      main.append(this.el("div", "row-title", r.name ? `${r.ref} · ${r.name}` : r.ref), this.el("div", "row-sub", !r.method ? "Booked. Only the desk's own staff see who and when." : r.method === "pickup" ? `Pickup ${Brand.when(r.slot)}` : "Post"));
       row.append(main, ...(r.reference ? [this.el("span", "tag", r.reference)] : []));
       list.append(row);
     }

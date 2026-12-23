@@ -100,9 +100,9 @@ Next:
        node skill/scripts/check_partner.mjs ${networkUrl} --origin ${reclaim}
 ${store.url ? `  4. Staff sign in on your site's Staff desk with the staff key Reclaim sent you. What they log is
      kept in the shared log, where every traveller's agent finds it. Your items' proof answers were sent
-     to the shared log, which checks every owner's answers; run this again whenever you change items.` : `  4. Ask to join with the join form (README.md, step 4), giving this network URL:
-       ${networkUrl}
-     and your origin, ${url.origin}. Reclaim sends back your desk id, the shared log's address and your
+     to the shared log, which checks every owner's answers; run this again whenever you change items.` : `  4. Ask to join with the join form (README.md, step 4), giving your site's address:
+       ${url.origin}
+     Reclaim sends back your desk id, the shared log's address and your
      staff key. Then build again and upload site/ again:
        node setup.mjs ${url.origin} --store <address> --desk <id> --key <staff key>
 

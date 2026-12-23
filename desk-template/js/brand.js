@@ -32,14 +32,43 @@ export class Brand {
     sub.hidden = !DESK.brand.sub;
   }
 
+  static DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+  /** Whether the desk opens on a weekday (0 = Sunday): "Monday to Saturday, ..." names its days, "Every day, ..." is all of them. */
+  static openOn(weekday) {
+    const [, from, to] = DESK.hours.match(/([A-Z][a-z]+day) to ([A-Z][a-z]+day)/) || [];
+    const a = Brand.DAYS.indexOf(from), b = Brand.DAYS.indexOf(to);
+    if (a < 0 || b < 0) return true;
+    return a <= b ? weekday >= a && weekday <= b : weekday >= a || weekday <= b;
+  }
+
+  /** A date, or a pickup slot, the way people read it: "2026-12-24 10:00" is "Thu 24 Dec, 10:00". */
+  static when(text) {
+    const [day, time] = String(text || "").split(" "), date = new Date(`${day}T12:00:00Z`);
+    if (Number.isNaN(+date)) return String(text || "");
+    const said = date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
+    return time ? `${said}, ${time}` : said;
+  }
+
+  /** 10:00 and 16:00, or opening time when the desk is closed at both. */
+  static pickupTimes() {
+    const t = DESK.hours.match(/(\d\d:\d\d) to (\d\d:\d\d)/);
+    if (!t) return ["10:00", "16:00"];
+    const times = ["10:00", "16:00"].filter((time) => time >= t[1] && time < t[2]);
+    return times.length ? times : [t[1]];
+  }
+
   /** "Every day, 06:00 to 23:00" → whether the desk is open now, and until when. */
   static openNow(now = new Date()) {
     if (/all day/i.test(DESK.hours)) return { open: true, line: "Open now · all day, every day" };
     const t = DESK.hours.match(/(\d\d):(\d\d) to (\d\d):(\d\d)/);
     if (!t) return { open: false, line: DESK.hours };
     const mins = now.getHours() * 60 + now.getMinutes();
-    const sunday = now.getDay() === 0 && /Monday to Saturday/i.test(DESK.hours);
-    const open = !sunday && mins >= +t[1] * 60 + +t[2] && mins < +t[3] * 60 + +t[4];
-    return { open, line: open ? `Open now · until ${t[3]}:${t[4]}` : `Closed · opens ${sunday ? "Monday " : ""}${t[1]}:${t[2]}` };
+    const today = Brand.openOn(now.getDay());
+    const open = today && mins >= +t[1] * 60 + +t[2] && mins < +t[3] * 60 + +t[4];
+    // The next opening: later today, or the next day the desk opens (named when that isn't tomorrow).
+    let ahead = today && mins < +t[1] * 60 + +t[2] ? 0 : 1;
+    while (!Brand.openOn((now.getDay() + ahead) % 7)) ahead += 1;
+    return { open, line: open ? `Open now · until ${t[3]}:${t[4]}` : `Closed · opens ${!today || ahead > 1 ? `${Brand.DAYS[(now.getDay() + ahead) % 7]} ` : ""}${t[1]}:${t[2]}` };
   }
 }

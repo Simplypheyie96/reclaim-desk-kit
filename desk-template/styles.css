@@ -274,6 +274,8 @@ body { --head: var(--brand-font); --w: 1120px; --gut: max(24px, calc((100% - var
 [data-brand="hotel"] body { --head: var(--display); }
 h1, h2 { font-family: var(--head); text-wrap: balance; }
 .lead { text-wrap: pretty; }
+/* Safari on iPhone evens out "pretty" lines and stops them short of the edge: there, text fills its box. */
+@supports (-webkit-touch-callout: none) { .lead { text-wrap: wrap; } }
 .muted { font-size: 14px; color: var(--muted); }
 .name b, .bar nav a, .btn, .launch, .kicker, .chip { font-family: var(--brand-font); }
 [data-brand="hotel"] .name b, [data-brand="hotel"] .name small { font-family: var(--display); }
@@ -493,8 +495,8 @@ h1, h2 { font-family: var(--head); text-wrap: balance; }
   .l-ticket .t-two { grid-template-columns: 1fr; gap: 16px; padding: 56px 16px 64px; }
   .l-ticket .t-two > div { padding: 24px; }
   .l-concierge .c-hero { grid-template-columns: 1fr; min-height: 0; }
-  .l-concierge .c-photo { min-height: 280px; }
-  .l-concierge .c-intro { padding: 40px 16px 48px; }
+  .l-concierge .c-photo { min-height: min(280px, 24svh); }
+  .l-concierge .c-intro { padding: 32px 16px 48px; }
   .l-concierge .c-intro h1 { font-size: 46px; }
   .l-concierge .c-letter { gap: 48px; padding: 56px 16px; }
   .l-concierge .c-letter section + section { padding-top: 48px; }

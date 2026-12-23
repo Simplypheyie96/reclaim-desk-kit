@@ -7,11 +7,11 @@ export class HandOff {
   static card(text = "") {
     const card = document.createElement("div");
     card.className = "ns-msg bot handoff";
-    card.append(`Reclaim searches ${DESK.name} and every other desk on your trip in one go, and only you can claim what it finds.`);
+    card.append(`Reclaim asks ${DESK.name} and the other desks it knows on your trip in one go, and only the owner can claim what it finds.`);
     const go = document.createElement("a");
     go.className = "btn btn-primary handoff-go";
     go.href = `${TRAVELLER_ORIGINS[0]}/search.html${text ? `?q=${encodeURIComponent(text.slice(0, 200))}` : ""}`;
-    go.textContent = "Search every desk with Reclaim";
+    go.textContent = "Search with Reclaim";
     card.append(go);
     return card;
   }

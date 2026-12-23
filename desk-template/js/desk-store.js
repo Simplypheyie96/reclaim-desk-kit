@@ -5,6 +5,7 @@
 // one they stay in this browser's storage for the desk's origin. Wrong proofs stay per browser.
 import { DESK, PARTNERS, STORE } from "../desk-data.js";
 import { CATEGORIES, COLOURS, LostFoundCore } from "../shared/lf-core.js";
+import { Brand } from "./brand.js";
 
 export class DeskStore {
   /**
@@ -195,12 +196,12 @@ export class DeskStore {
       kinds: Object.fromEntries(Object.entries(CATEGORIES).map(([k, v]) => [k, v.label])),
       colours: Object.keys(COLOURS),
       returns: `Collect in person at ${DESK.where}, or have it posted. ${DESK.postFee}`,
-      howToClaim: "Search with find_matches, answer 2 of the item's proof questions with verify_owner, then book_return opens a window on this desk's site where the owner chooses pickup or post and types their own details.",
+      howToClaim: "Search with find_matches, answer 2 of the item's proof questions (or the only one, when it has one) with verify_owner, then book_return opens a window on this desk's site where the owner chooses pickup or post and types their own details.",
       proof: DESK.opensItems
         ? "Staff open found items to log them, so the desk can ask what was inside, the marks on it and its brand. Answer any 2; say you don't know to skip one, which costs no try."
-        : "Staff never open found items, so the desk asks only what shows from the outside: marks, tags or damage, and the brand. Answer 2; say you don't know to skip one, which costs no try.",
+        : "Staff never open found items, so the desk asks only what shows without opening it, such as marks, tags or damage, the brand, or a phone's lock screen. Answer 2, or the only one when there is one; say you don't know to skip one, which costs no try.",
       visit: this.visit(),
-      privacy: "This desk never shares its log. A search gets only the kind, colour, date and area of a possible match. The full record is released only after the owner's answers match the item's private details.",
+      privacy: "This desk never shares its log. A search gets only the kind, colour, date, area and a few plain features of a possible match, with a blurred photo. The full record is released only after the owner's answers match the item's private details.",
     };
   }
 
@@ -248,7 +249,7 @@ export class DeskStore {
   verdict(result) {
     if (!result.verified) result.visit = this.visit();
     if (result.verified) {
-      result.next = "Call book_return with the same ref and answers to choose pickup or post in this desk's own window.";
+      result.next = "On Reclaim, call book_return with the same ref and answers to choose pickup or post in this desk's own window. In this desk's own chat, tell the owner to find the item on Reclaim and book it there.";
     }
     return result;
   }
@@ -258,9 +259,8 @@ export class DeskStore {
     const slots = [];
     for (let day = 1; slots.length < 6 && day < 10; day += 1) {
       const date = LostFoundCore.daysAgo(-day, this.now);
-      const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
-      if (DESK.id === "rail" && weekday === 0) continue;
-      slots.push(`${date} 10:00`, `${date} 16:00`);
+      if (!Brand.openOn(new Date(`${date}T12:00:00Z`).getUTCDay())) continue;
+      slots.push(...Brand.pickupTimes().map((time) => `${date} ${time}`));
     }
     return slots;
   }
@@ -276,7 +276,7 @@ export class DeskStore {
     if (!Object.hasOwn(COLOURS, entry.colour)) errors.colour = "Choose a colour.";
     if (!DESK.areas.includes(entry.area)) errors.area = "Choose where it was found.";
     if (String(entry.description || "").trim().length < 6) errors.description = "Describe it in a few words.";
-    if (LostFoundCore.words(entry.inside).length === 0) errors.inside = "Add at least one private detail.";
+    if (LostFoundCore.asksInside(entry.category, DESK.opensItems) && LostFoundCore.words(entry.inside).length === 0) errors.inside = "Add at least one private detail.";
     if (LostFoundCore.words(entry.marks).length === 0) errors.marks = "Add at least one mark, or write \"none\".";
     return errors;
   }
@@ -295,7 +295,7 @@ export class DeskStore {
     }
     const logged = this.read("logged", []);
     const ref = DeskStore.nextRef(logged);
-    const split = (text) => String(text).split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+    const split = (text) => String(text || "").split(/[,;]/).map((s) => s.trim()).filter(Boolean);
     // Saved scrambled, like the built-in items: the plain answers are never stored.
     const proofHash = LostFoundCore.hashProof({ inside: split(entry.inside), marks: split(entry.marks), brand: String(entry.brand || "").trim() });
     logged.push({
@@ -400,8 +400,8 @@ export class DeskStore {
     const reference = `${DESK.prefix}-R${String(100 + list.length + 1)}`;
     const item = this.item(args.ref);
     const summary = method === "pickup"
-      ? `${CATEGORIES[item.category].label} ${args.ref}: pickup at ${DESK.where}, ${details.slot}. Bring photo ID.`
-      : `${CATEGORIES[item.category].label} ${args.ref}: posted to the address given. ${DESK.postFee}`;
+      ? `${CATEGORIES[item.category].label} ${args.ref}: pickup at ${DESK.where}, ${Brand.when(details.slot)}. Bring photo ID.`
+      : `${CATEGORIES[item.category].label} ${args.ref}: we'll post it to the address you gave. ${DESK.postFee}`;
     list.push({
       reference,
       ref: args.ref,

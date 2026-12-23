@@ -59,7 +59,7 @@ export class DeskActions {
   static toReclaim() {
     return {
       name: "show_reclaim_link",
-      description: "Show the visitor on this desk's own page a button that opens Reclaim, which searches this desk and every other desk on their trip. Call it as soon as the visitor names anything they may have lost, however short or unclear their words: do not ask what it is, whether it is lost or found, or for more detail. Reclaim asks for those. Not for a question about this desk, or for staff who say they are logging or handing on an item. Changes nothing and sends nothing.",
+      description: "Show the visitor on this desk's own page a button that opens Reclaim, which searches this desk and the other desks on Reclaim along their trip. Call it as soon as the visitor names anything they may have lost, however short or unclear their words: do not ask what it is, whether it is lost or found, or for more detail. Reclaim asks for those. Not for a question about this desk, or for staff who say they are logging or handing on an item. Changes nothing and sends nothing.",
       effect: "read",
       inputSchema: {
         type: "object",

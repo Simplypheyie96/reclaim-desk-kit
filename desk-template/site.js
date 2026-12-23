@@ -10,11 +10,11 @@ import { ConfirmAction } from "./shared/confirm-action.js";
 import { ConsentCard } from "./shared/consent-card.js";
 
 export class AssistantMount {
-  static GREETING = `Ask me about ${DESK.name}: opening hours, where to collect, posting. Staff can log a newly found item here${PARTNERS.length ? ", or hand one on to another desk" : ""}.${STORE.url ? " Lost something? Reclaim searches every desk on your trip at once." : ""}`;
+  static GREETING = `Ask me about ${DESK.name}: opening hours, where to collect, posting. Staff can log a newly found item here${PARTNERS.length ? ", or hand one on to another desk" : ""}.${STORE.url ? " Lost something? Reclaim can ask several desks at once." : ""}`;
 
   /** Words a traveller uses about something they lost, and words staff use when logging a find. */
   static LOST = /\b(lost|lose|losing|left (?:my|it|behind)|forgot|missing|can'?t find|cannot find|misplaced|is (?:it|my) .* there)\b/i;
-  static STAFF = /\b(log|logged|logging|found (?:a|an|this)|handed in|turned in|staff)\b/i;
+  static STAFF = /\b(log|logged|logging|found (?:a|an|this)|handed in|turned in|staff|hand(?:ed|ing)? (?:it |this |that )?on|hand(?:ed|ing)? .{1,60} (?:on|over) to)\b/i;
   /** A message that only describes an item ("black bag", "my passport", "iphone 15") is a search too. */
   static ITEM = /\b(bags?|backpacks?|rucksacks?|suitcases?|luggage|holdalls?|duffel|totes?|wallets?|purses?|handbags?|phones?|iphones?|mobiles?|smartphones?|laptops?|macbooks?|tablets?|ipads?|kindles?|passports?|ids?|keys?|keyrings?|umbrellas?|jackets?|coats?|hoodies?|jumpers?|sweaters?|scarf|scarves|hats?|caps?|gloves?|shoes?|trainers?|sneakers?|boots?|headphones?|earbuds?|airpods?|earphones?|glasses|sunglasses|spectacles|watch(?:es)?|rings?|necklaces?|bracelets?|earrings?|jewell?ery|chargers?|cables?|power ?banks?|toys?|teddy|books?|cameras?|bottles?|flasks?|cards?|documents?|folders?)\b/i;
   /** A question about the desk itself stays here, even when it names an item. */

@@ -82,13 +82,17 @@ export class LostFoundCore {
    * :return: The words, in order.
    */
   static words(text) {
+    return LostFoundCore.written(text).map((w) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
+  }
+
+  /** The words of a text as they were written, in lower case: what a person is shown. */
+  static written(text) {
     return String(text || "")
       .toLowerCase()
       .normalize("NFKD")
       .replace(/[^a-z0-9\s-]/g, " ")
       .split(/[\s-]+/)
-      .filter(Boolean)
-      .map((w) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
+      .filter(Boolean);
   }
 
   /** A random salt for one item's scrambled answers. */
@@ -181,7 +185,10 @@ export class LostFoundCore {
   static publicWords(description, proofHash) {
     const secret = new Set([...proofHash.inside, ...proofHash.marks, ...proofHash.brand].flat());
     const common = new Set(LostFoundCore.commonWords());
-    return LostFoundCore.keywords(description).filter((w) => common.has(w) || !secret.has(LostFoundCore.hashWord(proofHash.salt, w))).slice(0, 4);
+    return LostFoundCore.written(description).filter((said) => {
+      const [w] = LostFoundCore.keywords(said);
+      return w && (common.has(w) || !secret.has(LostFoundCore.hashWord(proofHash.salt, w)));
+    }).slice(0, 4);
   }
 
   /** The common answer words, written the way words() writes them. */
@@ -229,7 +236,7 @@ export class LostFoundCore {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(query.lostOn || "")) return "Give the date it was lost as YYYY-MM-DD.";
     const age = LostFoundCore.daysBetween(query.lostOn, today);
     if (age < 0) return "The date it was lost is in the future.";
-    if (age > 90) return "Desks keep found items for 90 days. Anything lost earlier has been passed on.";
+    if (age > 90) return "Desks keep found items for up to 90 days. Anything lost earlier has been passed on.";
     return "";
   }
 
@@ -332,10 +339,12 @@ export class LostFoundCore {
     return LostFoundCore.questions(item, opensItems).length < PROOF_NEEDED;
   }
 
+  static asksInside(category, opensItems) { return !CATEGORIES[category]?.sealed || Boolean(opensItems); }
+
   static questions(item, opensItems) {
     const category = CATEGORIES[item.category];
     const list = [];
-    if (!category.sealed || opensItems) list.push({ id: "inside", text: category.inside });
+    if (LostFoundCore.asksInside(item.category, opensItems)) list.push({ id: "inside", text: category.inside });
     list.push({ id: "marks", text: MARKS_QUESTION });
     if (LostFoundCore.hasBrand(item)) list.push({ id: "brand", text: BRAND_QUESTION });
     return list;

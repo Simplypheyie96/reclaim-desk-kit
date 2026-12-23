@@ -32,7 +32,7 @@ export const DESK = {
 
   // true: staff open found items, so the desk can ask what was inside (for example "name one thing in the bag").
   // false: staff never open found items, so the desk asks only about what shows from the outside:
-  // marks, tags, damage and brand. Items then cannot be posted, only collected in person.
+  // marks, tags, damage and brand. An item left with only one question is collected in person, never posted.
   opensItems: true,
 
   // How many days you keep an item before it goes elsewhere.

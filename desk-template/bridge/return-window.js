@@ -24,6 +24,8 @@ export class ReturnWindow {
   }
 
   static async start(args, context) {
+    ReturnWindow.asked = true;
+    ReturnWindow.lost?.remove();
     await DeskStore.load();
     const store = new DeskStore();
     const problem = await store.returnProblem(args);
@@ -44,7 +46,7 @@ export class ReturnWindow {
     const head = document.createElement("div");
     head.className = "rw-item";
     const words = document.createElement("div");
-    words.append(ReturnWindow.el("h1", item.description), ReturnWindow.el("p", `${state.request.ref} · found ${item.foundOn}, ${item.area}`, "muted"));
+    words.append(ReturnWindow.el("h1", item.description), ReturnWindow.el("p", `${state.request.ref} · found ${Brand.when(item.foundOn)}, ${item.area}`, "muted"));
     if (item.photo) {
       const img = document.createElement("img");
       img.className = "rw-photo";
@@ -57,7 +59,7 @@ export class ReturnWindow {
     box.append(
       ReturnWindow.el("p", "Proof checked", "tag"),
       head,
-      ReturnWindow.el("p", `${state.caller} asked us to book this return for you. Type your details here: that site gets back only the reference.`, "muted"),
+      ReturnWindow.el("p", `${state.caller} asked us to book this return for you. Type your details here: that site gets back only the reference. This window stays open for 3 minutes.`, "muted"),
       ReturnWindow.form(state),
     );
     document.body.append(box);
@@ -73,10 +75,14 @@ export class ReturnWindow {
     v.setAttribute("role", "status");
     document.documentElement.append(v);
     ReturnWindow.veil = v;
+    // Refreshed, the window waits for a request that never comes again: say where to start over.
+    setTimeout(() => { if (!ReturnWindow.asked && !ReturnWindow.lost) ReturnWindow.orphan(); }, 12000);
   }
 
   /** The desk's fonts, styles and branded bar, shared by the booking and the orphan page. */
   static chrome() {
+    if (ReturnWindow.dressed) return;
+    ReturnWindow.dressed = true;
     // Stay hidden until the desk's styles arrive, so the window never flashes as bare HTML.
     // A plain cover says the desk is opening meanwhile, and lifts once styles and type are both in.
     const root = document.documentElement;
@@ -111,7 +117,7 @@ export class ReturnWindow {
   static orphan() {
     document.title = `${DESK.name} · Book a return`;
     ReturnWindow.chrome();
-    const box = document.createElement("main");
+    const box = ReturnWindow.lost = document.createElement("main");
     box.className = "window";
     const back = document.createElement("a");
     back.className = "btn btn-primary";
@@ -119,7 +125,7 @@ export class ReturnWindow {
     back.textContent = "Back to Reclaim";
     box.append(
       ReturnWindow.el("h1", "Book your return from Reclaim"),
-      ReturnWindow.el("p", "This window opens from Reclaim once you've proved an item is yours. Go back to Reclaim and choose Arrange pickup or delivery again.", "muted"),
+      ReturnWindow.el("p", "This window opens from Reclaim once you've proved an item is yours. Go back to Reclaim, find the item and press Arrange again.", "muted"),
       ReturnWindow.el("p", "If nothing opens, allow pop-ups for Reclaim's site in your browser.", "muted"),
       back,
     );
@@ -133,7 +139,7 @@ export class ReturnWindow {
     form.noValidate = true;
     state.form = form;
     const only = state.store.pickupOnly(state.request.ref);
-    const slots = state.store.pickupSlots().map((s) => `<option value="${s}">${s}</option>`).join("");
+    const slots = state.store.pickupSlots().map((s) => `<option value="${s}">${Brand.when(s)}</option>`).join("");
     form.innerHTML = `
       <fieldset class="choice">
         <legend class="label">How do you want it back?</legend>

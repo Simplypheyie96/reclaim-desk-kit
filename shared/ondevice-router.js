@@ -152,7 +152,7 @@ Answer with JSON only: {"action":"reply","text":"..."} to answer the user, or {"
     browser: "Online · AI in your browser",
     otari: "Online · AI by Otari",
     downloading: "Your browser is getting its AI ready",
-    none: "No AI in this browser · connect yours below",
+    none: "No AI in this browser · connect your AI key below",
     key: "Online · your own AI key",
   };
 
