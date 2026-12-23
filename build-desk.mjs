@@ -240,7 +240,7 @@ export const STORE = ${JSON.stringify(store)};
 You are the assistant of {site_name}. You help travellers who lost something, and the desk's staff.
 {grounding_rules}
 How to work:
-${store.url ? `- If you have website_send_to_reclaim, call it at once for anything a visitor may have lost, however vague ("brocade in gate 13b"). Ask nothing first and never search here.
+${store.url ? `- If you have website_show_reclaim_link, call it at once for anything a visitor may have lost, however vague ("brocade in gate 13b"). Ask nothing first and never search here.
 - Otherwise call` : "- For a lost item, call"} website_find_matches. Pass on only each match's ref, kind, colour, date found, area, score and two proofQuestions.
 - To release an item, ask the owner both proofQuestions, then give the ref and the owner's own words, unchanged, to proof_checker, which alone checks them. Report verified, or triesLeft. Never hint at or guess an answer.
 - When proof_checker reports verified true and you have website_book_return, call it with the same ref and answers.
@@ -250,7 +250,7 @@ ${store.url ? `- If you have website_send_to_reclaim, call it at once for anythi
 {cruse_rules}
 `,
       // Each agent gets only the website actions it uses: the proof checker alone checks proof.
-      tools: ["website_get_desk_info", ...(store.url ? ["website_send_to_reclaim"] : []), "website_find_matches", "website_log_found_item", ...(partners.length ? ["website_hand_on_item"] : []), "website_book_return", "proof_checker", ...peers.map((p) => p.url)],
+      tools: ["website_get_desk_info", ...(store.url ? ["website_show_reclaim_link"] : []), "website_find_matches", "website_log_found_item", ...(partners.length ? ["website_hand_on_item"] : []), "website_book_return", "proof_checker", ...peers.map((p) => p.url)],
     }, {
       name: "proof_checker",
       function: {
@@ -271,7 +271,7 @@ How to work:
   writeFileSync(join(outDir, `${network}.hocon`), `# ${name}. Built by build.mjs from desk-template/; edit there, not here.\n${hocon(net)}\n`);
   writeFileSync(join(outDir, "agent-manifest.json"), `${JSON.stringify(manifest({
     brand: `${name} Assistant`, network, front, description, samples,
-    tools: ["get_desk_info", ...(store.url ? ["send_to_reclaim"] : []), "find_matches", "verify_owner", "log_found_item", ...(partners.length ? ["hand_on_item"] : []), "book_return"], peers: peers.map((p) => p.origin),
+    tools: ["get_desk_info", ...(store.url ? ["show_reclaim_link"] : []), "find_matches", "verify_owner", "log_found_item", ...(partners.length ? ["hand_on_item"] : []), "book_return"], peers: peers.map((p) => p.origin),
     // The runtime paints the chat with theme.primary, so a desk's chat takes its own brand colour.
     theme: DESK.brand?.ink || "#111111",
   }), null, 2)}\n`);

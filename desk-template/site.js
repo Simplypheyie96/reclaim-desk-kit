@@ -31,7 +31,7 @@ export class AssistantMount {
   /**
    * A traveller's search belongs on Reclaim, which asks every desk on the trip, so this chat
    * hands it over instead of searching one desk. Questions about the desk and staff jobs stay.
-   * These words only save a wait: what they miss ("brocade in gate 13b"), the desk's agent hands over (send_to_reclaim).
+   * These words only save a wait: what they miss ("brocade in gate 13b"), the desk's agent hands over (show_reclaim_link).
    */
   static handOff() {
     const input = document.querySelector("#ns-input"), send = document.querySelector("#ns-send"), msgs = document.querySelector("#ns-msgs");

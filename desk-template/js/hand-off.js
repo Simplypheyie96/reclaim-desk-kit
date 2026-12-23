@@ -1,5 +1,5 @@
 // A traveller's search belongs on Reclaim, which asks every desk on the trip. This is the line and the
-// button that hand it over, shown in the chat by the page (site.js) or by the desk's agent (send_to_reclaim).
+// button that hand it over, shown in the chat by the page (site.js) or by the desk's agent (show_reclaim_link).
 import { DESK, TRAVELLER_ORIGINS } from "../desk-data.js";
 
 export class HandOff {
