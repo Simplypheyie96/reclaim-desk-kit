@@ -53,7 +53,7 @@ export const DESK = {
   //     proof: { inside: ["<something in the bag>"], marks: ["<a mark on the outside>"] } }
   // category is one of: bag, suitcase, phone, laptop, headphones, wallet, keys, glasses, clothing, umbrella, book.
   // colour is a plain colour word such as black, blue, red, white, grey, brown, green, yellow.
-  // daysAgo is how many days ago it was found. proof.inside is read only when opensItems is true.
+  // daysAgo is how many days ago it was found; for a real item give the date instead, foundOn: "2026-12-20". proof.inside is read only when opensItems is true.
   // Handed an item on to another desk on the Reclaim network? Add movedTo, for example
   //   movedTo: { desk: "airport", name: "Port Meridian Airport", daysAgo: 0 }
   // with a desk the Staff desk's "Hand on to another desk" list shows. Searches here then say where it went.

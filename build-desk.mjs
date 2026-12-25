@@ -93,6 +93,9 @@ function deskPage(outDir, DESK, travellerUrl, siteOrigin = "", ogImage = "") {
     FONTS_HREF: fontsHref(DESK.brand).replaceAll("&", "&amp;"),
     PHOTO: photo ? `<img src="${photo}&amp;w=1600" srcset="${photo}&amp;w=900 900w, ${photo}&amp;w=1600 1600w, ${photo}&amp;w=2400 2400w" sizes="100vw" alt="${DESK.brand.photoAlt || ""}" fetchpriority="high">` : "",
     DESK_NAME: DESK.name, DESK_UNIT: DESK.unit, TRAVELLER_URL: travellerUrl,
+    // Only the sample desks say their place and items are made up.
+    SAMPLE_LINE: DESK.demo ? " A fictional organisation; every found item here is sample data." : "",
+    STAFF_SAMPLE: DESK.demo ? " The demo uses sample data." : "",
     OG: shareTags(DESK, siteOrigin, ogImage, outDir),
   });
   rmSync(join(outDir, "layouts"), { recursive: true });

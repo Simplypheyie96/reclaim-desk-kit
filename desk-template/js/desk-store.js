@@ -158,7 +158,7 @@ export class DeskStore {
     // The site publishes no full descriptions; signed-in staff get them from the shared log.
     const records = (DeskStore.staffKey() && DeskStore.shared?.records) || {};
     const published = DESK.items.map((i) => (records[i.ref] ? { ...i, description: records[i.ref] } : i));
-    return LostFoundCore.shelf(published, { logged: this.read("logged", []), moved: this.read("moved", {}), returned: this.returns().map((r) => r.ref) }, this.now);
+    return LostFoundCore.shelf(published, { logged: this.read("logged", []), moved: this.read("moved", {}), returned: this.returns().map((r) => r.ref) }, this.now, DESK.demo);
   }
 
   item(ref) {
@@ -362,6 +362,7 @@ export class DeskStore {
     if (DeskStore.unreachable()) return DeskStore.UNSAVED;
     const item = this.item(args.ref);
     if (!item) return "This desk has no item with that reference.";
+    if (item.status === "moved") return `This item was handed to ${item.movedTo.name}. Ask them; they check the proof.`;
     if (item.status !== "held") return "This item has already been returned to its owner.";
     const verdict = item.proofHash || !STORE.url
       ? LostFoundCore.verify(item, args.answers, this.triesUsed(args.ref), DESK.opensItems)

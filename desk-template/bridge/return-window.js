@@ -242,7 +242,7 @@ export class ReturnWindow {
       done.reference = out.reference;
     }
     // The fictional desks' own items stay on the shelf so the next visitor can claim them too.
-    const shelf = DESK.items.some((i) => i.ref === state.request.ref) ? " This desk is fictional, so the item stays on the shelf for the next visitor." : "";
+    const shelf = DESK.demo && DESK.items.some((i) => i.ref === state.request.ref) ? " This desk is fictional, so the item stays on the shelf for the next visitor." : "";
     ReturnWindow.finish(state, `Booked · ${done.reference}`, `${done.summary}${shelf} This window closes now.`, {
       ok: true,
       reference: done.reference,

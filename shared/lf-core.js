@@ -356,14 +356,15 @@ export class LostFoundCore {
    * :param published: The desk's own items (desk-data), dated in days ago.
    * :param log: {logged, moved, returned} from the shared log.
    */
-  static shelf(published, { logged = [], moved = {}, returned = [] } = {}, now = new Date()) {
-    // The fictional desks' own items stay on the shelf after a booking, so every visitor can
-    // try the whole claim. Items staff log leave the shelf once booked.
-    const builtIn = new Set(published.map((i) => i.ref));
+  static shelf(published, { logged = [], moved = {}, returned = [] } = {}, now = new Date(), keep = false) {
+    // keep: the fictional desks' own items stay on the shelf after a booking, so every visitor can
+    // try the whole claim. Everything else leaves the shelf once booked.
+    const builtIn = new Set(keep ? published.map((i) => i.ref) : []);
     const gone = new Set(returned.filter((ref) => !builtIn.has(ref)));
     const own = published.map((i) => ({
       ...i,
-      foundOn: LostFoundCore.daysAgo(i.daysAgo, now),
+      // A real desk can give the date itself; daysAgo keeps made-up entries recent.
+      foundOn: i.foundOn || LostFoundCore.daysAgo(i.daysAgo, now),
       // Handed on to another desk (an airline gives what it finds on board to the airport):
       // the record stays so a search can say where the item went.
       ...(i.movedTo ? { status: "moved", movedTo: { ...i.movedTo, on: LostFoundCore.daysAgo(i.movedTo.daysAgo, now) } } : { status: "held" }),
