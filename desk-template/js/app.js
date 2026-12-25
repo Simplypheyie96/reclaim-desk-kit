@@ -600,20 +600,32 @@ export class DeskPage {
 
   renderReturns() {
     const list = this.$("#returns-list");
-    const returns = this.store.returns();
+    // Newest first, each item once: a sample item can be booked by one visitor after another.
+    const latest = new Map();
+    for (const r of this.store.returns().slice().reverse()) if (!latest.has(r.ref)) latest.set(r.ref, r);
+    const returns = [...latest.values()];
     this.$("#returns-count").textContent = String(returns.length);
     list.replaceChildren();
+    // Said once, not on every row, to whoever may not see it.
+    this.$("#returns-note").hidden = !returns.length || Boolean(returns[0].method);
     if (!returns.length) {
       const li = this.el("li", "empty-row");
       li.append(this.emptyState("No returns booked yet", "An owner books pickup or post here after proving an item is theirs."));
       list.append(li);
       return;
     }
-    for (const r of returns.slice().reverse()) {
-      const row = this.el("li", "row");
-      row.innerHTML = `<span class="chip-icon">${Icons.svg(r.method === "pickup" ? "store-2" : "truck")}</span>`;
+    for (const [i, r] of returns.entries()) {
+      const row = this.el("li", "row"), item = this.store.item(r.ref);
+      // The clear photo for staff, the blurred one for anyone else.
+      const photo = LostFoundCore.photo(item?.photo || DeskStore.shared?.bookedPhotos?.[r.ref], 160) || item?.thumb;
+      if (photo) {
+        const img = this.el("img", "row-photo");
+        Object.assign(img, { src: photo, alt: "", width: 56, height: 70, loading: i < 8 ? "eager" : "lazy" });
+        row.append(img);
+      } else row.innerHTML = `<span class="chip-icon">${Icons.svg(r.method === "pickup" ? "store-2" : "truck")}</span>`;
       const main = this.el("div", "row-main");
-      main.append(this.el("div", "row-title", r.name ? `${r.ref} · ${r.name}` : r.ref), this.el("div", "row-sub", !r.method ? "Booked. Only the desk's own staff see who and when." : r.method === "pickup" ? `Pickup ${Brand.when(r.slot)}` : "Post"));
+      const how = !r.method ? "Booked" : r.method === "pickup" ? `Pickup ${Brand.when(r.slot)}` : "Post";
+      main.append(this.el("div", "row-title", item ? LostFoundCore.title(item) : r.ref), this.el("div", "row-sub", [r.ref, r.name, how].filter(Boolean).join(" · ")));
       row.append(main, ...(r.reference ? [this.el("span", "tag", r.reference)] : []));
       list.append(row);
     }

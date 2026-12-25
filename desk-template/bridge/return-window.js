@@ -265,6 +265,13 @@ export class ReturnWindow {
     done.className = "confirmation";
     done.setAttribute("role", "status");
     done.append(ReturnWindow.el("h1", title), ReturnWindow.el("p", text, "muted"));
+    // What was booked stays in view: the item's own photo and name.
+    const item = result.ok && state.box.querySelector(".rw-item");
+    if (item) {
+      const name = item.querySelector("h1");
+      name.replaceWith(ReturnWindow.el("p", name.textContent, "rw-name"));
+      done.append(item);
+    }
     state.box.replaceChildren(done);
     state.resolve(result);
   }

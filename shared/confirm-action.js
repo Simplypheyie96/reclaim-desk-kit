@@ -5,7 +5,8 @@
 export class ConfirmAction {
   /**
    * :param engine: The runtime's engine.
-   * :param words: By action name: {title, sentence, confirm, decline, rows(args) -> [[label, value]]}.
+   * :param words: By action name: {title, sentence, confirm, decline, rows(args) -> [[label, value]], removes}.
+   *   removes: true when saying yes loses something. The button is then red, and the keyboard starts on the way out.
    *   An action with no words here gets the runtime's own dialog.
    */
   static install(engine, words) {
@@ -49,7 +50,8 @@ export class ConfirmAction {
       act.className = "act-dlg-btns";
       const yes = document.createElement("button"), no = document.createElement("button");
       yes.type = no.type = "button";
-      yes.className = "btn btn-primary";
+      yes.className = w.removes ? "btn btn-danger-fill" : "btn btn-primary";
+      no.autofocus = Boolean(w.removes);
       yes.textContent = w.confirm;
       no.className = "btn btn-secondary";
       no.dataset.d = "decline";

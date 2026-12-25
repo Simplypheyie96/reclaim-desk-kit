@@ -523,7 +523,7 @@ Answer with JSON only: {"action":"reply","text":"..."} to answer the user, or {"
     return ConfirmAction.ask({}, {
       title: "Remove your AI key?",
       sentence: "This browser forgets your key and its setup. To use your AI again, you paste the key again.",
-      confirm: "Remove my key", decline: "Keep my key", rows: () => [],
+      confirm: "Remove my key", decline: "Keep my key", removes: true, rows: () => [],
     });
   }
 
