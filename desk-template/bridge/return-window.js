@@ -19,6 +19,7 @@ export class ReturnWindow {
       callerOrigins: TRAVELLER_ORIGINS,
       confirmsInWindow: true,
       inputSchema: DeskActions.returnSchema(),
+      outputSchema: DeskActions.returnResult(),
       execute: ReturnWindow.start,
     };
   }

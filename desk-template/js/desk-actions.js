@@ -20,6 +20,21 @@ const ANSWERS = {
   description: "The owner's own answers, keyed by the id of each proofQuestion. Pass their words as given; leave out a question they don't know. Never guess or fill in an answer.",
 };
 
+// What each action answers with. The runtime checks every answer against its schema and refuses one with a
+// field not listed here, so a new field in an answer is added here too. Undefined fields count as absent.
+const TEXT = { type: "string" };
+const YES = { type: "boolean" };
+const COUNT = { type: "integer", minimum: 0 };
+const list = (items) => ({ type: "array", items });
+const fields = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
+const answer = (properties) => fields({ ok: { type: "boolean", description: "False when nothing was done; reason says why." }, reason: TEXT, ...properties }, ["ok"]);
+const MOVED = fields({ desk: TEXT, name: TEXT, on: TEXT }, ["desk", "name"]);
+const MATCH = fields({
+  ref: TEXT, kind: TEXT, icon: TEXT, colour: TEXT, foundOn: TEXT, area: TEXT, score: { type: "number", minimum: 0, maximum: 100 },
+  thumb: { type: "string", description: "A blurred photo." }, features: list(TEXT), why: list(TEXT),
+  proofQuestions: list(fields({ id: TEXT, text: TEXT }, ["id", "text"])), movedTo: MOVED,
+}, ["ref", "kind", "score"]);
+
 export class DeskActions {
   /** Read: the desk's public facts. */
   static info(store) {
@@ -28,6 +43,10 @@ export class DeskActions {
       description: "Read this lost-property desk's public facts: name, where it is, opening hours, how long it keeps items, today's date, the item kinds and colours a search accepts, how returns work and what it shares. Changes nothing.",
       effect: "read",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      outputSchema: fields({
+        desk: TEXT, where: TEXT, hours: TEXT, keepsItemsFor: TEXT, today: TEXT, returns: TEXT, howToClaim: TEXT, proof: TEXT, visit: TEXT, privacy: TEXT,
+        kinds: fields(Object.fromEntries(Object.keys(CATEGORIES).map((k) => [k, TEXT]))), colours: list(TEXT),
+      }, ["desk", "where", "hours", "today", "kinds", "colours"]),
       execute: () => store().info(),
     };
   }
@@ -51,6 +70,7 @@ export class DeskActions {
           description: { type: "string", maxLength: 200, description: "A short description of the item only: no names, emails, phone numbers or booking codes." },
         },
       },
+      outputSchema: answer({ checked: COUNT, funnel: fields({ held: COUNT, kind: COUNT, date: COUNT, close: COUNT }), matches: list(MATCH) }),
       execute: (args) => store().find(args),
     };
   }
@@ -67,6 +87,7 @@ export class DeskActions {
         required: ["words"],
         properties: { words: { type: "string", maxLength: 200, description: "The visitor's own words about the item, unchanged." } },
       },
+      outputSchema: answer({ shown: TEXT }),
       execute: (args) => HandOff.show(args.words),
     };
   }
@@ -83,6 +104,10 @@ export class DeskActions {
         required: ["ref", "answers"],
         properties: { ref: REF, answers: ANSWERS },
       },
+      outputSchema: answer({
+        verified: YES, triesLeft: COUNT, tooFew: YES, tooLong: YES, noCheck: YES, tooMany: YES, busy: YES, pickupOnly: YES, movedTo: MOVED, visit: TEXT, next: TEXT,
+        item: fields({ ref: TEXT, kind: TEXT, description: TEXT, colour: TEXT, foundOn: TEXT, area: TEXT, photo: TEXT }, ["ref"]),
+      }),
       execute: (args) => store().verify(args.ref, args.answers),
     };
   }
@@ -107,6 +132,7 @@ export class DeskActions {
           marks: { type: "string", maxLength: 200, description: "Private: tags, stickers, engravings or damage, comma separated." },
         },
       },
+      outputSchema: answer({ ref: TEXT, foundOn: TEXT, errors: fields({ category: TEXT, colour: TEXT, area: TEXT, description: TEXT, inside: TEXT, marks: TEXT }) }),
       execute: (args) => store().logItem(args),
     };
   }
@@ -126,6 +152,7 @@ export class DeskActions {
           to: { type: "string", enum: PARTNERS.map((p) => p.id), description: "The id of the desk that now holds the item." },
         },
       },
+      outputSchema: answer({ ref: TEXT, movedTo: MOVED, errors: fields({}) }),
       execute: (args) => store().handOn(args.ref, args.to),
     };
   }
@@ -138,5 +165,10 @@ export class DeskActions {
       required: ["ref", "answers"],
       properties: { ref: REF, answers: ANSWERS },
     };
+  }
+
+  /** What book_return answers with once the owner has confirmed or cancelled in the window. */
+  static returnResult() {
+    return answer({ reference: TEXT, summary: TEXT, note: TEXT });
   }
 }

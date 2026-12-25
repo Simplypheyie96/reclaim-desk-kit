@@ -7,6 +7,7 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildDesk } from "./build-desk.mjs";
+import { addPolicies } from "./csp.mjs";
 
 // Reclaim's site, the only caller allowed to check proofs and book returns at your desk.
 // Set when this kit was made. Change it only to test against another Reclaim site: --reclaim <origin>.
@@ -86,6 +87,10 @@ writeFileSync(join(outDir, "_headers"), `${cors.map((p) => `${p}\n  Access-Contr
 /runtime/sandbox-worker.js
   Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'
 `);
+
+// What each page may run, show and contact: only this site's own scripts, and the addresses it needs.
+const peers = (Array.isArray(NETWORK_DESKS) ? NETWORK_DESKS : []).map((d) => d.origin).filter((o) => o && o !== url.origin);
+addPolicies(outDir, { sites: peers, data: store.url ? [new URL(store.url).origin] : [] });
 
 const warnings = notes.filter((n) => !/Before hosting/.test(n));
 console.log(`
