@@ -181,6 +181,11 @@ export class ReturnWindow {
     };
     form.addEventListener("change", sync);
     sync();
+    // Once a field is answered, the message under it goes.
+    form.addEventListener("input", ({ target }) => {
+      const line = form.querySelector(`#rw-${target.name}-error`);
+      if (line) { line.hidden = true; target.setAttribute("aria-invalid", "false"); }
+    });
     form.addEventListener("submit", (event) => ReturnWindow.submit(state, event));
     form.querySelector("#rw-cancel").addEventListener("click", () => ReturnWindow.cancel(state));
     return form;
@@ -249,7 +254,7 @@ export class ReturnWindow {
     if (state.done || state.busy) return; // a booking being saved can't be called off halfway
     ReturnWindow.finish(state, "Cancelled", `Nothing was booked. This window closes now, and ${state.caller} carries on.`, {
       ok: false,
-      reason: "The owner cancelled in the desk's window. Nothing was booked.",
+      reason: "Cancelled in the desk's window. Nothing was booked.",
     });
   }
 

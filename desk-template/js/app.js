@@ -64,6 +64,12 @@ export class DeskPage {
     for (const id of ["#log-category", "#log-colour"]) this.$(id).addEventListener("change", () => this.samplePhoto());
     this.$("#log-submit").innerHTML = `${Icons.svg("add")}<span>Add to the log</span>`;
     this.$("#log-form").addEventListener("submit", (event) => this.submitLog(event));
+    // Once a field is answered, the message under it goes.
+    this.$("#log-form").addEventListener("input", ({ target }) => {
+      target.setAttribute("aria-invalid", "false");
+      const error = this.$("#log-error");
+      if (target.closest(".field-row")?.contains(error)) error.hidden = true;
+    });
     this.startPhoto();
     this.startAssistantPanel();
     this.startViews();
@@ -467,6 +473,7 @@ export class DeskPage {
   /** Demo staff only: the other half of the story. The item they logged can be searched for, and proved, as its owner. */
   findIt(item) {
     const box = this.el("div", "find-it");
+    (this.finds ??= new Map()).set(item.ref, [...(this.finds.get(item.ref) || []), box]);
     const proof = this.store.provable?.ref === item.ref ? this.store.provable.ok : true;
     box.append(this.el("h4", "", `${item.ref} is logged. Now find it as its owner`));
     if (!proof) {
@@ -515,6 +522,7 @@ export class DeskPage {
     go.type = "submit";
     row.append(label, select);
     form.append(row, error, go);
+    select.addEventListener("change", () => { error.hidden = true; select.setAttribute("aria-invalid", "false"); });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (select.value && !await ConfirmAction.ask({ ref: item.ref, to: select.value }, DeskPage.HAND_ON)) return;
@@ -540,6 +548,8 @@ export class DeskPage {
     if (this.selected === ref) {
       box.querySelector(".hand-on")?.replaceWith(this.el("p", "hand-on-done", `Handed to ${result.movedTo.name} on ${Brand.when(result.movedTo.on)}. A search here now says they have it.`));
     }
+    // This desk no longer holds it, so nobody proves it here.
+    for (const find of this.finds?.get(ref) || []) find.remove();
     this.refresh();
     return result;
   }
