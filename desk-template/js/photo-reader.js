@@ -64,7 +64,7 @@ export class PhotoReader {
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey || engine.byokKey}`, ...(/^https:\/\/api\.anthropic\.com\//.test(baseUrl) ? { "anthropic-dangerous-direct-browser-access": "true" } : {}) },
       body: JSON.stringify({ model, messages: [{ role: "user", content: [{ type: "text", text: ASK }, { type: "image_url", image_url: { url: photo } }] }], response_format: { type: "json_object" } }),
     });
-    if (!res.ok) throw new Error(`AI provider answered ${res.status}${/per-day/.test(await res.text().catch(() => "")) ? " daily limit" : ""}`);
+    if (!res.ok) throw new Error(`AI provider answered ${res.status}${OnDeviceRouter.spent(await res.text().catch(() => "")) ? " daily limit" : ""}`);
     return (await res.json()).choices?.[0]?.message?.content || "";
   }
 
@@ -98,7 +98,7 @@ export class PhotoReader {
   static why(error) {
     const m = String(error?.message || error);
     if (/no pictures/.test(m)) return "Chrome's built-in AI can't read photos in this browser. Connect a different one, or fill in the form yourself.";
-    if (/daily limit/.test(m)) return "You've used today's free AI requests on OpenRouter. Fill in the form yourself, or try again tomorrow.";
+    if (/daily limit/.test(m)) return "You've used today's free AI requests. Fill in the form yourself, or try again tomorrow.";
     if (/answered 40[13]/.test(m)) return "Your AI provider refused the key. Check it in the assistant's settings, or fill in the form yourself.";
     if (/answered 402/.test(m)) return "Your AI account has no credit. Add some, or fill in the form yourself.";
     if (/answered (400|404|415|422)/.test(m)) return "The AI you connected can't read photos. Connect a different one, or fill in the form yourself.";

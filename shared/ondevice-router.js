@@ -278,42 +278,139 @@ Answer with JSON only: {"action":"reply","text":"..."} to answer the user, or {"
   /** The ones that can also read a picture: a call with a picture is handed only to these. */
   static FREE_SEEING = [...OnDeviceRouter.FREE_FALLBACKS.slice(0, 3), "particle-ai/particle-1:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"];
 
-  static busy(res) { return [429, 502, 503, 504].includes(res.status); }
+  /**
+   * For each model a pasted key starts on (and its near neighbours), the ones to try when it is busy, best first.
+   * Same provider, same key, and never a dearer one than the visitor's pick (each provider's own price list, 25 Dec).
+   * The Gemini ones are also all free on a free Google key. Matched by the name alone, so "models/gemini-…" at
+   * Google and "anthropic:claude-…" at Otari find their row too and keep their prefix.
+   */
+  static CHEAPER = {
+    "gemini-3.8-flash": ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"],
+    "gemini-3.6-flash": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+    "gemini-3.5-flash-lite": ["gemini-3.1-flash-lite"],
+    "gpt-oss-120b": ["gpt-oss-20b"],
+    "gpt-5.5": ["gpt-6.1-terra", "gpt-6-luna"],
+    "gpt-6.3-astra": ["gpt-6.2-sol", "gpt-6.1-terra"],
+    "gpt-6.2-sol": ["gpt-6.1-terra", "gpt-6-luna"],
+    "gpt-6.1-terra": ["gpt-6-luna"],
+    "claude-fable-5-2": ["claude-opus-5-6", "claude-sonnet-5-6"],
+    "claude-opus-5-6": ["claude-sonnet-5-6", "claude-haiku-5-5"],
+    "claude-sonnet-5-6": ["claude-haiku-5-5"],
+    "claude-sonnet-5-5": ["claude-haiku-5-5"],
+    "claude-sonnet-5": ["claude-haiku-5-5"],
+    "claude-sonnet-4-6": ["claude-sonnet-5-6", "claude-haiku-5-5"],
+  };
 
-  /** This model can't answer but another free one may: busy, or no longer offered (404). */
+  /** The models that can answer this call instead of the visitor's pick, with the same key. */
+  static standIns(url, model, picture = false) {
+    const pick = String(model || "");
+    if (/openrouter\.ai/.test(url) && /:free$/.test(pick)) return picture ? OnDeviceRouter.FREE_SEEING : OnDeviceRouter.FREE_FALLBACKS;
+    const [, prefix, name] = /^(.*[/:])?(.*)$/.exec(pick);
+    return (OnDeviceRouter.CHEAPER[name] || []).map((m) => `${prefix || ""}${m}`);
+  }
+
+  /** Otari and OpenRouter carry many makers' models and publish each one's price, so their own list can name a stand-in. */
+  static LISTED = /^https:\/\/(?:[\w-]+\.)*(?:otari|openrouter)\.ai\//;
+  static lists = new Map();
+
+  /** Up to three models from the provider's list that use tools and cost no more than the pick; other makers' first. */
+  static async listed(original, url, init, pick) {
+    if (!OnDeviceRouter.LISTED.test(url)) return [];
+    const id = `${url} ${pick}`;
+    if (!OnDeviceRouter.lists.has(id)) {
+      const auth = new Headers(init.headers).get("authorization");
+      let models = [];
+      try {
+        const res = await original(url.replace(/\/chat\/completions$/, "/models"), { headers: auth ? { authorization: auth } : {}, signal: AbortSignal.timeout(8000) });
+        if (res.ok) models = (await res.json()).data || [];
+      } catch { /* no list, no stand-in */ }
+      const price = (m) => [m.pricing?.input_price_per_million ?? m.pricing?.prompt * 1e6, m.pricing?.output_price_per_million ?? m.pricing?.completion * 1e6].map(Number);
+      const own = models.find((m) => m.id === pick), [maxIn, maxOut] = own ? price(own) : [], maker = (m) => String(m).split(/[/:]/)[0];
+      const fit = models.filter((m) => { const [i, o] = price(m); return m.id !== pick && !/:free$/.test(m.id) && m.supported_parameters?.includes("tools") && i > 0 && i <= maxIn && o <= maxOut; });
+      fit.sort((a, b) => (maker(a.id) === maker(pick)) - (maker(b.id) === maker(pick)) || price(b)[1] - price(a)[1]);
+      OnDeviceRouter.lists.set(id, fit.slice(0, 3).map((m) => m.id));
+    }
+    return OnDeviceRouter.lists.get(id);
+  }
+
+  /** The day's free requests are used up: OpenRouter's "per-day", Google's "…PerDay…", Groq's "per day (RPD)". */
+  static spent(text) { return /per-day|PerDay|quota_exceeded|per day|\((?:RPD|TPD)\)/.test(String(text)); }
+
+  /** The account itself is out of money or at its spending limit: OpenAI and Anthropic say it with 429, Otari with 403. */
+  static broke(text) { return /credit_balance_exhausted|insufficient_(?:quota|funds)|spend_limit|usage_limit_exceeded|budget_exceeded|budget limit|budget remaining/.test(String(text)); }
+
+  /** Busy or broken for now: 429, any 5xx (Anthropic's "overloaded" is 529), and Groq's 498. */
+  static busy(res) { return res.status === 429 || res.status === 498 || res.status >= 500; }
+
+  /** This model can't answer but another one may: busy, or no longer offered (404). */
   static passOn(res) { return OnDeviceRouter.busy(res) || res.status === 404; }
 
+  /** An error in place of an answer, as a response with that error's own code. */
+  static failed(error) {
+    const code = Number(error?.code);
+    return new Response(JSON.stringify({ error }), { status: code >= 400 && code < 600 ? code : 503, headers: { "Content-Type": "application/json" } });
+  }
+
   /**
-   * One model call with a time limit. A free model that hangs in silence (no "busy" reply) would
-   * otherwise keep the page on "Reading your message" for minutes. A streamed answer only has to
-   * start in time, so a long answer is never cut off; any other answer has to arrive in full.
+   * A streamed answer, handed on once its first piece is in. Until then the provider may only have said "OK" and be
+   * keeping the line open, or be about to send an error where the answer should be.
+   */
+  static async started(res) {
+    if (!res.ok || !res.body) return res;
+    const reader = res.body.getReader(), dec = new TextDecoder(), pieces = [];
+    let text = "", done = false;
+    while (!done && !/^data:.*\n/m.test(text)) {
+      const step = await reader.read(); done = step.done;
+      if (step.value) { pieces.push(step.value); text += dec.decode(step.value, { stream: true }); }
+    }
+    let first = null;
+    try { first = JSON.parse(/^data:\s*(\{.*\})\s*$/m.exec(text)?.[1] || "null"); } catch { /* not JSON: the runtime reads it as it is */ }
+    if (first?.error && !first.choices?.length) { reader.cancel().catch(() => {}); return OnDeviceRouter.failed(first.error); }
+    if (!text) return OnDeviceRouter.failed({ message: "The model sent an empty answer." });
+    return new Response(new ReadableStream({
+      start(c) { for (const p of pieces) c.enqueue(p); if (done) c.close(); },
+      async pull(c) { const step = await reader.read(); if (step.done) c.close(); else c.enqueue(step.value); },
+      cancel(why) { return reader.cancel(why); },
+    }), { status: res.status, statusText: res.statusText, headers: res.headers });
+  }
+
+  /**
+   * One model call with a time limit. A model that hangs in silence (no "busy" reply) would otherwise
+   * keep the page on "Reading your message" for minutes. A streamed answer only has to start in time,
+   * so a long answer is never cut off; any other answer has to arrive in full.
    */
   static async attempt(original, input, init, ms) {
     const ctl = new AbortController(), outer = init.signal;
     if (outer) { if (outer.aborted) ctl.abort(); else outer.addEventListener("abort", () => ctl.abort(), { once: true }); }
     const timer = setTimeout(() => ctl.abort(), ms);
-    // A provider can say "OK" at once and then send nothing (OpenRouter keeps the line open while a
-    // busy model waits). Unless the answer is streamed, the limit runs until the whole answer is in.
     let streamed = false;
     try { streamed = JSON.parse(init.body || "{}").stream === true; } catch {}
     try {
       const res = await original(input, { ...init, signal: ctl.signal });
-      if (streamed) return res;
+      if (streamed) return await OnDeviceRouter.started(res);
       const text = await res.text();
-      return new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });
+      let error = null;
+      try { const o = JSON.parse(text); if (res.ok && o?.error && !o.choices?.length) error = o.error; } catch {}
+      return error ? OnDeviceRouter.failed(error) : new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });
     }
     catch (e) {
-      if (ctl.signal.aborted && !outer?.aborted) return new Response(JSON.stringify({ error: { message: `The model gave no answer in ${ms / 1000} seconds.` } }), { status: 504, headers: { "Content-Type": "application/json", "X-Reclaim-Timeout": "1" } });
+      if (outer?.aborted) throw e;
+      if (ctl.signal.aborted) return new Response(JSON.stringify({ error: { message: `The model gave no answer in ${ms / 1000} seconds.` } }), { status: 504, headers: { "Content-Type": "application/json", "X-Reclaim-Timeout": "1" } });
+      // An overloaded provider often leaves out the header a browser needs to read its reply, so all the page sees is a failed request.
+      if (e instanceof TypeError && globalThis.navigator?.onLine !== false) return new Response(JSON.stringify({ error: { message: "The provider's reply couldn't be read." } }), { status: 520, headers: { "Content-Type": "application/json" } });
       throw e;
     } finally { clearTimeout(timer); }
   }
 
   /** Tell the page which model is being tried now, so a wait is never silent. */
-  static waiting(model, why) { try { dispatchEvent(new CustomEvent("ai-wait", { detail: { model: String(model || "").replace(/^.*\//, "").replace(/:free$/, ""), why } })); } catch {} }
+  static waiting(model, why) { try { dispatchEvent(new CustomEvent("ai-wait", { detail: { model: String(model || "").replace(/:free$/, "").replace(/^.*[/:]/, ""), why } })); } catch {} }
+
+  /** Hosts that refused "answer in JSON" (Anthropic does): they are asked in words alone. */
+  static plain = new Set();
 
   /**
-   * A visitor's own provider often answers "busy" (429) on free models. A busy free OpenRouter
-   * model hands the call to the next free one at once; any busy model call is then tried again
+   * Every model call of a visitor's own key goes through here. A model that is busy, silent or used up for the day
+   * hands the call to the next one the same key can use, at once; if none can answer, the pick is asked twice more
    * a few seconds later. Other requests pass straight on.
    */
   static async withRetry(original, url, input, init) {
@@ -321,35 +418,66 @@ Answer with JSON only: {"action":"reply","text":"..."} to answer the user, or {"
     if (!isModelCall) return original(input, init);
     let body = null;
     try { body = JSON.parse(init.body || "{}"); } catch { body = null; }
-    const free = body && /openrouter\.ai/.test(url) && /:free$/.test(body.model || "");
-    const others = free && /"image_url"/.test(init.body) ? OnDeviceRouter.FREE_SEEING : OnDeviceRouter.FREE_FALLBACKS;
-    // Start on the free model that answered last time, so later turns skip the busy ones.
-    const first = free && others.includes(OnDeviceRouter.freeModel) ? OnDeviceRouter.freeModel : body?.model;
-    // Free models get 20 s to start answering before the next one is tried; a visitor's own paid model gets 60 s.
-    const limit = free ? 20000 : 60000;
-    let res = await OnDeviceRouter.attempt(original, input, first && first !== body?.model ? { ...init, body: JSON.stringify({ ...body, model: first }) } : init, limit);
-    // An account out of free requests for the day gets the same answer from every free model: stop here.
-    if (free && res.status === 429 && /per-day/.test(await res.clone().text().catch(() => ""))) return res;
-    if (free && !OnDeviceRouter.busy(res) && res.ok) OnDeviceRouter.freeModel = first;
-    if (OnDeviceRouter.passOn(res) && free) {
-      const stop = Date.now() + 80000; // never more than about a minute and a half in all
-      for (const model of others.filter((m) => m !== first)) {
+    const pick = body?.model, host = new URL(url).host, free = /openrouter\.ai/.test(url) && /:free$/.test(pick || "");
+    const list = body ? OnDeviceRouter.standIns(url, pick, /"image_url"/.test(init.body)) : [];
+    const as = (model) => {
+      if (!body) return init;
+      const next = { ...body, model };
+      if (OnDeviceRouter.plain.has(host)) delete next.response_format;
+      const text = JSON.stringify(next);
+      // Gemini checks that its own signature comes back on a tool call. One made by another Gemini model would be
+      // refused, so once a stand-in has answered, Google's own "skip the check" value goes in its place.
+      return { ...init, body: OnDeviceRouter.mixed || model !== pick ? text.replace(/("thought_signature":)"(?:[^"\\]|\\.)*"/g, '$1"skip_thought_signature_validator"') : text };
+    };
+    const ask = async (model, ms) => {
+      let res = await OnDeviceRouter.attempt(original, input, as(model), ms);
+      if (res.status === 400 && body?.response_format && !OnDeviceRouter.plain.has(host)) {
+        OnDeviceRouter.plain.add(host);
+        const again = await OnDeviceRouter.attempt(original, input, as(model), ms);
+        if (again.status === 400) OnDeviceRouter.plain.delete(host); // the format wasn't what it refused
+        res = again;
+      }
+      // No money is one answer everywhere, so the page can say what to do about it.
+      if ((res.status === 429 || res.status === 403) && OnDeviceRouter.broke(await res.clone().text().catch(() => ""))) return new Response(res.body, { status: 402, headers: res.headers });
+      return res;
+    };
+    const spent = async (r) => r.status === 429 && OnDeviceRouter.spent(await r.clone().text().catch(() => ""));
+    // Free models get 20 s to start answering, other models with a stand-in 30 s, and one with none a minute.
+    const more = OnDeviceRouter.LISTED.test(url) && !free;
+    const limit = free || /generativelanguage\.googleapis\.com/.test(url) && list.length ? 20000 : list.length || more ? 30000 : 60000;
+    const stop = Date.now() + 80000; // never more than about a minute and a half in all
+    // Start on the model that answered last time, so later turns skip the busy ones.
+    const known = [pick, ...list, ...(OnDeviceRouter.lists.get(`${url} ${pick}`) || [])];
+    const first = known.includes(OnDeviceRouter.freeModel) ? OnDeviceRouter.freeModel : pick;
+    let res = await ask(first, limit);
+    let out = await spent(res);
+    // OpenRouter counts a day's free requests for the whole account, so every free model would say the same: stop
+    // here. Google and Groq count them for each model, so the next one may still answer.
+    if (out && (free || !list.length)) return res;
+    // Also clears a name left from an earlier key: the page shows this one as the model that answered.
+    if (res.ok) OnDeviceRouter.freeModel = first === pick ? null : first;
+    if (OnDeviceRouter.passOn(res)) {
+      const others = [...new Set([...(free ? [] : [pick]), ...list, ...(free ? [] : await OnDeviceRouter.listed(original, url, init, pick))])].filter((m) => m !== first);
+      for (const model of others) {
         if (init.signal?.aborted || Date.now() > stop) return res;
         OnDeviceRouter.waiting(model, res.status === 504 ? "slow" : "busy");
-        const next = await OnDeviceRouter.attempt(original, input, { ...init, body: JSON.stringify({ ...body, model }) }, limit);
-        if (!OnDeviceRouter.passOn(next)) { if (next.ok) OnDeviceRouter.freeModel = model; return next; }
-        // A retired model's "not found" never stands in for "busy", which is what the visitor needs to hear.
-        if (OnDeviceRouter.busy(next)) res = next;
+        const next = await ask(model, limit);
+        if (next.ok) { OnDeviceRouter.freeModel = model; OnDeviceRouter.mixed = true; return next; }
+        if (next.status === 401 || next.status === 402) return next;
+        // Any other refusal means this key can't use that stand-in, or it is retired: it is passed over, and never
+        // stands in for "busy", which is what the visitor needs to hear.
+        if (OnDeviceRouter.busy(next)) { out = out && await spent(next); res = next; }
       }
+      if (out) return res; // every model has used up its day
     }
     for (const wait of [3000, 6000]) {
       // A model that gave no answer at all is not asked the same thing again.
-      if (!OnDeviceRouter.busy(res) || init.signal?.aborted || res.headers.get("X-Reclaim-Timeout")) break;
+      if (!OnDeviceRouter.busy(res) || init.signal?.aborted || Date.now() > stop || res.headers.get("X-Reclaim-Timeout")) break;
       const after = Number(res.headers.get("Retry-After")) * 1000;
       await new Promise((ok) => setTimeout(ok, after > 0 && after <= 10000 ? after : wait));
       if (init.signal?.aborted) break;
-      OnDeviceRouter.waiting(body?.model, "retry");
-      res = await OnDeviceRouter.attempt(original, input, init, limit);
+      OnDeviceRouter.waiting(pick, "retry");
+      res = await ask(pick, Math.min(limit, 20000)); // it has just said it is busy, so silence now is not worth a minute
     }
     return res;
   }
